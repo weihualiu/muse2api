@@ -26,4 +26,3 @@ rustc-ice-*.txt
 dist
 dist-assets
 release-notes.md
-Cargo.lock
