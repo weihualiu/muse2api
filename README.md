@@ -72,6 +72,54 @@ cp .env.example .env          # 按需修改 MUSE2API_KEY
 sudo apt-get install -y chromium ffmpeg
 ```
 
+## 下载预编译包 / 发版
+
+不想装 Rust 就直接用 [Releases](https://github.com/weihualiu/muse2api/releases) 里的压缩包，
+解压后 `start.sh`（Windows 双击 `start.bat`）即可；包内 `README.md` 是安装说明。
+
+| 平台 | 文件 |
+| --- | --- |
+| Windows x86_64 | `muse2api-<版本>-windows-x86_64.zip` |
+| Linux x86_64（glibc ≥ 2.35） | `muse2api-<版本>-linux-x86_64.tar.gz` |
+| macOS Apple Silicon | `muse2api-<版本>-macos-arm64.tar.gz` |
+| macOS Intel | `muse2api-<版本>-macos-x86_64.tar.gz` |
+
+另有 `SHA256SUMS.txt` 用于校验（`sha256sum -c SHA256SUMS.txt`）。
+
+### 一键发版（GitHub Actions）
+
+工作流文件：[`.github/workflows/release.yml`](.github/workflows/release.yml)
+
+1. 打开仓库 **Actions → Release → Run workflow**；
+2. `version` 填版本号（留空则用 `Cargo.toml` 里的版本，填 `1.6.13` 或 `v1.6.13` 都行），
+   按需勾选 `prerelease`（标为预发布）/ `draft`（先存草稿）；
+3. Run。流水线会依次：`cargo test`（不过就不发版）→ 四个平台编译、打包 →
+   自动建 `v<版本>` 的 annotated tag → 建 Release → 挂上 4 个压缩包和 `SHA256SUMS.txt`。
+
+也可以走命令行，版本号取自 tag：
+
+```bash
+git tag v1.6.13 && git push origin v1.6.13
+```
+
+- 手动触发时若同名 tag 已存在会直接失败，避免老版本的资产被悄悄覆盖；要重发就先删掉对应的 tag / Release。
+- 标签只有和默认分支上的工作流一起存在时才会出现在 Actions 页面。
+- 想加平台（比如 Linux arm64）就在 `release.yml` 的 matrix 里加一行，
+  `platform` 是压缩包名后缀，`target` 是 Rust 三元组；打包脚本会自动带上对应的启动脚本。
+
+本地打同样的包（在宿主机上）：
+
+```bash
+cargo build --release --target aarch64-apple-darwin     # 换成自己的 target
+bash scripts/package.sh 1.6.13 macos-arm64 aarch64-apple-darwin
+# → dist-assets/muse2api-1.6.13-macos-arm64.tar.gz
+```
+
+```powershell
+cargo build --release --target x86_64-pc-windows-msvc
+pwsh ./scripts/package.ps1 -Version 1.6.13 -Platform windows-x86_64 -Target x86_64-pc-windows-msvc
+```
+
 ## 接口
 
 | 方法 | 路径 | 说明 |

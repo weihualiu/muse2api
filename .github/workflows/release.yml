@@ -1,0 +1,326 @@
+name: Release
+
+# 两种用法：
+# 1) 页面上点：Actions → Release → Run workflow，填版本号（留空则用 Cargo.toml 的版本），
+#    跑完自动打 tag、建 Release，并挂上 Windows / Linux / macOS 四个压缩包。
+# 2) 命令行：git tag v1.6.13 && git push origin v1.6.13 —— 版本号取自 tag。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号（留空 = 用 Cargo.toml 里的版本），可带 v 前缀，例如 1.6.12"
+        required: false
+        default: ""
+      prerelease:
+        description: "标记为 pre-release（不占用 Latest）"
+        type: boolean
+        default: false
+      draft:
+        description: "先存草稿，检查无误再手动发布"
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+
+jobs:
+  # ---------------------------------------------------------------- 版本号
+  prepare:
+    name: 解析版本
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      draft: ${{ steps.meta.outputs.draft }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 计算 version / tag
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          INPUT_DRAFT: ${{ inputs.draft }}
+        run: |
+          set -euo pipefail
+
+          cargo_ver="$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' Cargo.toml | head -n1)"
+          if [ -z "$cargo_ver" ]; then
+            echo "::error::读不到 Cargo.toml 里的 version"
+            exit 1
+          fi
+
+          if [ "$EVENT_NAME" = "push" ]; then
+            raw="$REF_NAME"
+          else
+            raw="${INPUT_VERSION:-$cargo_ver}"
+          fi
+
+          ver="${raw#v}"
+          ver="${ver#V}"
+          ver="$(printf '%s' "$ver" | tr -d '[:space:]')"
+          if ! printf '%s' "$ver" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.]+)?$'; then
+            echo "::error::版本号「${ver}」不合法，应为 1.6.12 或 1.6.13-beta.1 这样的形式"
+            exit 1
+          fi
+          tag="v$ver"
+
+          if [ "$ver" != "$cargo_ver" ]; then
+            echo "::warning::Cargo.toml 的版本是 ${cargo_ver}，本次发布 ${ver}（记得下次把 Cargo.toml 改成一致）"
+          fi
+
+          prerelease="false"
+          draft="false"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$INPUT_PRERELEASE" = "true" ]; then prerelease="true"; fi
+            if [ "$INPUT_DRAFT" = "true" ]; then draft="true"; fi
+          fi
+          # 版本号自带 -beta / -rc 时一律按预发布处理
+          case "$ver" in *-*) prerelease="true" ;; esac
+
+          # 手动触发时不允许覆盖已存在的 tag，避免老版本资产被悄悄替换
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+              echo "::error::tag $tag 已存在。换一个版本号，或先删掉对应的 tag / Release 再重试。"
+              exit 1
+            fi
+          fi
+
+          echo "version=$ver"       >> "$GITHUB_OUTPUT"
+          echo "tag=$tag"           >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "draft=$draft"       >> "$GITHUB_OUTPUT"
+          {
+            echo "### muse2api $tag"
+            echo "- 版本：\`$ver\`（Cargo.toml：\`$cargo_ver\`）"
+            echo "- tag：\`$tag\`"
+            echo "- pre-release：$prerelease / draft：$draft"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------- 测试
+  test:
+    name: cargo test
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: test
+      - name: 跑单元测试（不过就不发版）
+        run: cargo test --locked
+
+  # ---------------------------------------------------------------- 三平台 × 四包
+  build:
+    name: 打包 ${{ matrix.platform }}
+    needs: [prepare, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - platform: macos-arm64
+            os: macos-14
+            target: aarch64-apple-darwin
+          - platform: macos-x86_64
+            os: macos-14
+            target: x86_64-apple-darwin
+          - platform: windows-x86_64
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: 编译（release）
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: 打包（Linux / macOS）
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: bash scripts/package.sh "$VERSION" "${{ matrix.platform }}" "${{ matrix.target }}"
+
+      - name: 打包（Windows）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: ./scripts/package.ps1 -Version $env:VERSION -Platform "${{ matrix.platform }}" -Target "${{ matrix.target }}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-${{ matrix.platform }}
+          path: dist-assets/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # ---------------------------------------------------------------- 发版
+  release:
+    name: 建 tag 并发布
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pkg-*
+          merge-multiple: true
+          path: dist-assets
+
+      - name: 校验四个平台的包都在
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -l dist-assets
+          missing=0
+          for p in linux-x86_64 macos-arm64 macos-x86_64 windows-x86_64; do
+            if ! compgen -G "dist-assets/muse2api-${VERSION}-${p}.*" >/dev/null; then
+              echo "::error::缺少 $p 的压缩包"
+              missing=1
+            fi
+          done
+          [ "$missing" = "0" ] || exit 1
+
+      - name: 生成 SHA256SUMS.txt
+        working-directory: dist-assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum *.tar.gz *.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: 生成 Release 说明
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "## muse2api ${TAG}"
+            echo
+            echo "静态二进制，运行时只需要本机有 Chromium/Chrome（视频缩略图另需 ffmpeg），不用装 Rust 或 Python。"
+            echo
+            echo "| 平台 | 下载 | 大小 |"
+            echo "| --- | --- | --- |"
+            for f in dist-assets/*.tar.gz dist-assets/*.zip; do
+              [ -f "$f" ] || continue
+              base="$(basename "$f")"
+              plat="${base#muse2api-${VERSION}-}"
+              plat="${plat%.tar.gz}"; plat="${plat%.zip}"
+              case "$plat" in
+                linux-x86_64)   label="Linux x86_64（glibc ≥ 2.35）" ;;
+                macos-arm64)    label="macOS Apple Silicon" ;;
+                macos-x86_64)   label="macOS Intel" ;;
+                windows-x86_64) label="Windows x86_64" ;;
+                *)              label="$plat" ;;
+              esac
+              size="$(du -h "$f" | cut -f1)"
+              printf '| %s | `%s` | %s |\n' "$label" "$base" "$size"
+            done
+            echo
+            echo "校验：\`sha256sum -c SHA256SUMS.txt\`（Windows 用 \`certutil -hashfile <文件> SHA256\`）。"
+            echo
+            echo "### 用法"
+            echo
+            echo '```bash'
+            echo "# Linux / macOS"
+            echo "tar -xzf muse2api-${VERSION}-macos-arm64.tar.gz   # 换成对应平台"
+            echo "cd muse2api-${VERSION}-macos-arm64"
+            echo "./start.sh --check     # 环境检查"
+            echo "./start.sh             # 前台启动，默认 0.0.0.0:18610"
+            echo '```'
+            echo
+            echo '```bat'
+            echo ":: Windows：解压后双击 start.bat"
+            echo '```'
+            echo
+            echo "首次启动会自动生成 \`MUSE2API_KEY\` 并写进 \`.env\`，然后打开 <http://127.0.0.1:18610/admin> 粘贴这个密钥登录。"
+            echo "包内含 \`README.md\`（安装/配置/排障）、\`.env.example\`、\`start.sh|bat\`、\`stop.sh|bat\`；macOS 包另有 \`install-launchd.sh\` 可装成常驻服务。"
+            echo
+            echo "被别的机器或容器调用时，请在 \`.env\` 里设 \`MUSE2API_PUBLIC_BASE\`，否则响应里的媒体地址会是 \`127.0.0.1\`。"
+            echo
+            echo "完整的接口说明与实测记录见 [README](https://github.com/${GITHUB_REPOSITORY}#readme)。"
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: 建 tag（手动触发时）
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "tag $TAG 已存在，跳过创建"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "muse2api $TAG"
+          git push origin "refs/tags/$TAG"
+          echo "已创建并推送 tag $TAG"
+
+      - name: 发布 Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: muse2api ${{ needs.prepare.outputs.version }}
+          body_path: release-notes.md
+          draft: ${{ needs.prepare.outputs.draft == 'true' }}
+          prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
+          make_latest: ${{ (needs.prepare.outputs.prerelease == 'true' || needs.prepare.outputs.draft == 'true') && 'false' || 'true' }}
+          fail_on_unmatched_files: true
+          files: |
+            dist-assets/*.tar.gz
+            dist-assets/*.zip
+            dist-assets/SHA256SUMS.txt
+
+      - name: 写入任务摘要
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          {
+            echo "### 发布完成：$TAG"
+            echo
+            echo "| 文件 | 大小 |"
+            echo "| --- | --- |"
+            for f in dist-assets/*.tar.gz dist-assets/*.zip dist-assets/SHA256SUMS.txt; do
+              [ -f "$f" ] && printf '| `%s` | %s |\n' "$(basename "$f")" "$(du -h "$f" | cut -f1)"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
