@@ -1,0 +1,1576 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%230b6b61%22/%3E%3C/svg%3E">
+<title>muse2api 管理面板</title>
+<script>
+  try { const t = localStorage.getItem("muse2api.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f3f4f1; --panel: #ffffff; --panel-2: #eef0ec; --panel-3: #e5e8e3; --border: #dadfd7; --border-strong: #c3c9c0;
+  --text: #15191b; --muted: #5f676d; --faint: #8b9398;
+  --accent: #0b6b61; --accent-hover: #095a52; --accent-text: #ffffff; --accent-soft: #dcefeb;
+  --ok: #1d7a45; --ok-bg: #e2f3e8; --warn: #9a5b00; --warn-bg: #fdf0d9; --warn-line: #e3a23b;
+  --err: #b8322f; --err-bg: #fbe6e5; --info: #2b5f9e; --info-bg: #e3edf9;
+  --bar: #0b6b61; --bar-err: #d0544f; --grid: #e6e9e4;
+  --side-bg: #11171a; --side-2: #192125; --side-border: #222c31; --side-text: #c8d1d5; --side-muted: #7a878e; --side-accent: #3fd1bd;
+  --shadow: 0 1px 2px rgba(17, 23, 26, .05);
+  --shadow-lg: 0 18px 50px rgba(10, 14, 16, .28);
+  --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0d1113; --panel: #141a1d; --panel-2: #1a2125; --panel-3: #212a2f; --border: #252e33; --border-strong: #35424a;
+    --text: #e3e8ea; --muted: #8e999f; --faint: #66727a;
+    --accent: #2fbfab; --accent-hover: #45d0bd; --accent-text: #04201c; --accent-soft: #10302c;
+    --ok: #4cc488; --ok-bg: #11291d; --warn: #f0b04f; --warn-bg: #2d2311; --warn-line: #c98a2a;
+    --err: #f06b67; --err-bg: #311817; --info: #7fb0ec; --info-bg: #142337;
+    --bar: #2fbfab; --bar-err: #f06b67; --grid: #20282c;
+    --side-bg: #090c0e; --side-2: #12181b; --side-border: #1b2226;
+    --shadow: none; --shadow-lg: 0 18px 50px rgba(0, 0, 0, .6);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1113; --panel: #141a1d; --panel-2: #1a2125; --panel-3: #212a2f; --border: #252e33; --border-strong: #35424a;
+  --text: #e3e8ea; --muted: #8e999f; --faint: #66727a;
+  --accent: #2fbfab; --accent-hover: #45d0bd; --accent-text: #04201c; --accent-soft: #10302c;
+  --ok: #4cc488; --ok-bg: #11291d; --warn: #f0b04f; --warn-bg: #2d2311; --warn-line: #c98a2a;
+  --err: #f06b67; --err-bg: #311817; --info: #7fb0ec; --info-bg: #142337;
+  --bar: #2fbfab; --bar-err: #f06b67; --grid: #20282c;
+  --side-bg: #090c0e; --side-2: #12181b; --side-border: #1b2226;
+  --shadow: none; --shadow-lg: 0 18px 50px rgba(0, 0, 0, .6);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); -webkit-font-smoothing: antialiased; }
+body { min-height: 100vh; }
+button, input, select, textarea { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--muted); }
+.grow { flex: 1; min-width: 0; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- 登录 ---------- */
+.login { min-height: 100vh; display: grid; place-items: center; padding: 16px;
+  background: radial-gradient(1200px 500px at 50% -10%, var(--accent-soft), transparent 70%), var(--bg); }
+.login-card { width: 100%; max-width: 390px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 26px 24px 22px; box-shadow: var(--shadow-lg); }
+.login-card h1 { font-size: 18px; margin: 18px 0 4px; letter-spacing: -.01em; }
+.login-card p { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+.login-card form { display: flex; flex-direction: column; gap: 10px; }
+.login-card .btn { justify-content: center; padding: 9px 12px; }
+.login-card .f { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--muted); }
+
+/* ---------- 外壳 ---------- */
+.app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
+.side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: var(--side-bg); color: var(--side-text); border-right: 1px solid var(--side-border); z-index: 40; }
+.wordmark { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-weight: 700; font-size: 15px; letter-spacing: -.02em; }
+.wordmark .glyph { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; background: linear-gradient(140deg, #3fd1bd, #0b6b61); color: #04201c; font-size: 11px; font-weight: 800; letter-spacing: -.04em; }
+.wordmark small { display: block; font-weight: 500; font-size: 11px; color: var(--side-muted); letter-spacing: 0; }
+.login-card .wordmark small { color: var(--muted); }
+.side .wordmark { padding: 18px 18px 14px; color: #f1f5f6; }
+.health { margin: 0 12px 10px; padding: 9px 10px; border-radius: 8px; background: var(--side-2); border: 1px solid var(--side-border); display: grid; grid-template-columns: auto 1fr; gap: 0 9px; align-items: center; font-size: 12.5px; }
+.health b { font-weight: 600; color: #e9eef0; font-size: 12.5px; }
+.health small { grid-column: 2; color: var(--side-muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 rgba(76, 196, 136, .5); animation: pulse 2.4s infinite; flex: none; }
+.pulse.bad { background: var(--err); animation: none; }
+.pulse.warn { background: var(--warn-line); }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(76, 196, 136, .45); } 70% { box-shadow: 0 0 0 6px rgba(76, 196, 136, 0); } 100% { box-shadow: 0 0 0 0 rgba(76, 196, 136, 0); } }
+.side nav { display: flex; flex-direction: column; gap: 2px; padding: 4px 10px; }
+.navlabel { font-size: 10.5px; letter-spacing: .11em; text-transform: uppercase; color: var(--side-muted); padding: 12px 10px 6px; }
+.side nav a { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 7px; color: var(--side-text); font-size: 13.5px; text-decoration: none; }
+.side nav a:hover { background: var(--side-2); text-decoration: none; }
+.side nav a.active { background: var(--side-2); color: #fff; box-shadow: inset 2px 0 0 var(--side-accent); }
+.side nav a .count { margin-left: auto; font: 600 11px var(--mono); padding: 1px 6px; border-radius: 20px; background: #222d31; color: var(--side-muted); }
+.side nav a .count:empty { display: none; }
+.side nav a.active .count { background: #1d3a36; color: var(--side-accent); }
+.side-foot { margin-top: auto; padding: 10px 12px 14px; border-top: 1px solid var(--side-border); display: flex; flex-direction: column; gap: 8px; }
+.themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--side-2); border: 1px solid var(--side-border); padding: 3px; border-radius: 8px; }
+.themes button { border: 0; background: transparent; color: var(--side-muted); border-radius: 6px; padding: 5px 0; cursor: pointer; display: grid; place-items: center; }
+.themes button[aria-pressed="true"] { background: #26333a; color: var(--side-accent); }
+.logout { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; color: var(--side-muted); font-size: 12.5px; cursor: pointer; padding: 6px 8px; border-radius: 7px; }
+.logout:hover { background: var(--side-2); color: #fff; }
+.scrim { display: none; }
+.shell { min-width: 0; display: flex; flex-direction: column; }
+.topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 22px; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+.topbar .title { font-weight: 600; font-size: 13.5px; }
+.topbar .pulse { margin-left: auto; }
+.burger { display: none; border: 1px solid var(--border); background: var(--panel); border-radius: 7px; padding: 5px 7px; cursor: pointer; }
+main { padding: 22px 26px 70px; max-width: 1320px; width: 100%; }
+.page-head { display: flex; align-items: flex-end; gap: 14px; margin-bottom: 16px; flex-wrap: wrap; }
+.page-head h1 { font-size: 21px; margin: 0 0 3px; letter-spacing: -.02em; }
+.page-head .sub { color: var(--muted); font-size: 12.5px; }
+.page-head .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; flex: 0 1 auto; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 22px 0 8px; font-weight: 600; }
+h3 { font-size: 14px; margin: 0 0 8px; }
+
+/* ---------- 按钮 ---------- */
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-strong); background: var(--panel); color: var(--text); border-radius: 7px; padding: 6px 11px; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn:disabled { opacity: .55; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--accent-text); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.ghost:hover { background: var(--panel-2); color: var(--text); }
+.btn.danger { color: var(--err); border-color: color-mix(in srgb, var(--err) 35%, var(--border)); }
+.btn.danger:hover { background: var(--err-bg); }
+.btn.sm { padding: 3px 8px; font-size: 11.5px; }
+.btn.big { padding: 8px 14px; }
+.link { font-size: 12px; font-weight: 500; }
+
+/* ---------- 面板/卡片 ---------- */
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); }
+.pad { padding: 14px 16px; }
+.cardhead { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--border); font-size: 12.5px; font-weight: 600; }
+.cardhead .link { margin-left: auto; font-weight: 500; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 10px; }
+.tile { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; box-shadow: var(--shadow); }
+.tile .k { font-size: 11.5px; color: var(--muted); }
+.tile .v { font: 600 22px/1.25 var(--mono); letter-spacing: -.03em; margin-top: 2px; }
+.tile .s { font-size: 11px; color: var(--faint); }
+.tile.ok .v { color: var(--ok); } .tile.err .v { color: var(--err); } .tile.warn .v { color: var(--warn); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; }
+.empty { padding: 26px 16px; text-align: center; color: var(--muted); font-size: 12.5px; }
+
+/* ---------- 徽章 ---------- */
+.badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 20px; padding: 1px 8px; font-size: 11px; font-weight: 600; border: 1px solid transparent; white-space: nowrap; }
+.badge.ok { background: var(--ok-bg); color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); }
+.badge.info { background: var(--info-bg); color: var(--info); }
+.badge.mute { background: var(--panel-2); color: var(--muted); border-color: var(--border); }
+.badge .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+
+/* ---------- 账号卡 ---------- */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 10px; }
+.acct { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 13px 14px 11px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px; }
+.acct.off { opacity: .72; }
+.acct-head { display: flex; align-items: flex-start; gap: 8px; }
+.acct-head .who { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
+.acct-head .who b { font-size: 14px; }
+.acct-head .id { margin-left: auto; font-size: 10.5px; color: var(--faint); }
+.quota-block { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; }
+.qline { display: flex; align-items: baseline; gap: 8px; font-size: 11.5px; color: var(--muted); }
+.qline .pct { margin-left: auto; font: 700 17px/1 var(--mono); color: var(--text); }
+.qline .pct.mid { color: var(--warn); } .qline .pct.high { color: var(--err); } .qline .pct.none { color: var(--faint); font-size: 12px; }
+.bar { height: 6px; border-radius: 6px; background: var(--panel-3); overflow: hidden; margin: 7px 0 6px; }
+.bar > i { display: block; height: 100%; width: 0; border-radius: 6px; background: var(--ok); transition: width .35s ease; }
+.bar > i.mid { background: var(--warn-line); } .bar > i.high { background: var(--bar-err); }
+.bar.dashed { background: repeating-linear-gradient(90deg, var(--panel-3) 0 5px, transparent 5px 9px); }
+.qmeta { display: flex; gap: 10px; align-items: center; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
+.qmeta .reset { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--text); min-width: 0; max-width: 100%; flex-wrap: wrap; }
+.qmeta .reset svg { width: 12px; height: 12px; color: var(--faint); }
+.qmeta .reset .cd { color: var(--muted); }
+.qmeta .reset.soon { color: var(--warn); }
+.qmeta .stale { color: var(--warn); }
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px; margin: 0; }
+.facts div { display: flex; gap: 6px; font-size: 11.5px; min-width: 0; }
+.facts dt { color: var(--faint); flex: none; }
+.facts dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acts { display: flex; gap: 5px; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 9px; }
+.acts .btn { padding: 3px 8px; font-size: 11.5px; }
+
+/* ---------- 用量列表（概览） ---------- */
+.ulist { display: flex; flex-direction: column; }
+.urow { display: grid; grid-template-columns: minmax(110px, 1.4fr) minmax(90px, 3fr) 48px minmax(90px, 1.3fr); gap: 10px; align-items: center; padding: 7px 14px; border-top: 1px solid var(--grid); font-size: 12px; }
+.urow:first-child { border-top: 0; }
+.urow .uname { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.urow .uname b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.urow .ubar { height: 7px; border-radius: 7px; background: var(--panel-3); overflow: hidden; }
+.urow .ubar > i { display: block; height: 100%; border-radius: 7px; background: var(--ok); }
+.urow .ubar > i.mid { background: var(--warn-line); } .urow .ubar > i.high { background: var(--bar-err); }
+.urow .uval { font: 600 12px var(--mono); text-align: right; }
+.urow .ureset { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.urow .ureset.soon { color: var(--warn); }
+@media (max-width: 640px) {
+  .urow { grid-template-columns: minmax(80px, 1fr) 2fr 40px; }
+  .urow .ureset { display: none; }
+  .cards { grid-template-columns: minmax(0, 1fr); }
+  .page-head .tools { width: 100%; }
+  .page-head .tools .btn { flex: 1 1 auto; justify-content: center; }
+  .qmeta .reset { margin-left: 0; }
+  .acct-head .id { display: none; }
+  .kv { grid-template-columns: 1fr; }
+}
+
+/* ---------- 列表行 ---------- */
+.list { display: flex; flex-direction: column; }
+.list .item { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--grid); font-size: 12px; min-width: 0; }
+.list .item:first-child { border-top: 0; }
+.list .item .k { color: var(--muted); flex: none; }
+.list .item .v { margin-left: auto; font-family: var(--mono); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- 表格 ---------- */
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th { text-align: left; font-weight: 600; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+td { padding: 9px 12px; border-bottom: 1px solid var(--grid); vertical-align: middle; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: var(--panel-2); }
+td.num, th.num { text-align: right; }
+.ellip { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
+.pager { display: flex; gap: 8px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.pager .btn { margin-left: auto; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+select, input[type="text"], input[type="password"], input[type="number"], textarea { background: var(--panel); border: 1px solid var(--border-strong); border-radius: 7px; padding: 6px 9px; font-size: 12.5px; outline: none; min-width: 0; }
+select:focus, input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+label.f { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+textarea { width: 100%; resize: vertical; font-family: var(--mono); font-size: 12px; line-height: 1.5; }
+.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
+
+/* ---------- 媒体库 ---------- */
+.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; }
+.mtile { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; box-shadow: var(--shadow); }
+.mtile .thumb { position: relative; display: block; aspect-ratio: 4/3; background: var(--panel-3); }
+.mtile .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mtile .thumb .play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 26px; background: rgba(0,0,0,.18); }
+.mtile .meta { padding: 7px 9px 8px; font-size: 11px; color: var(--muted); }
+.mtile .nm { color: var(--text); font-family: var(--mono); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mtile .ac { display: flex; gap: 6px; margin-top: 5px; }
+
+/* ---------- 代码/文档 ---------- */
+pre { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 11px 13px; overflow: auto; font: 12px/1.55 var(--mono); margin: 0 0 12px; }
+code { font-family: var(--mono); font-size: .94em; background: var(--panel-2); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+pre code { background: none; border: 0; padding: 0; font-size: 12px; }
+.kv { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px 12px; font-size: 12.5px; align-items: center; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; display: flex; gap: 6px; min-width: 0; }
+.kv dd input { flex: 1; font-family: var(--mono); font-size: 12px; }
+.steps { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.85; color: var(--text); }
+.steps code { font-size: 12px; }
+
+/* ---------- 弹窗 / toast ---------- */
+.overlay { position: fixed; inset: 0; background: rgba(8, 12, 14, .55); display: grid; place-items: center; z-index: 80; padding: 18px; }
+.modal { width: min(760px, 100%); max-height: min(84vh, 900px); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow-lg); overflow: hidden; }
+.modal h3 { padding: 14px 16px; margin: 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.modal .body { padding: 14px 16px; overflow: auto; font-size: 12.5px; }
+.modal .actions { padding: 10px 16px; border-top: 1px solid var(--border); display: flex; gap: 8px; justify-content: flex-end; }
+#toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 120; align-items: center; pointer-events: none; }
+#toast .t { background: #14191c; color: #eef3f4; border-radius: 8px; padding: 8px 14px; font-size: 12.5px; box-shadow: var(--shadow-lg); max-width: min(560px, 92vw); animation: tin .18s ease; }
+#toast .t.ok { border-left: 3px solid #3fd1bd; }
+#toast .t.bad { border-left: 3px solid #f06b67; }
+#toast .t.warn { border-left: 3px solid #e3a23b; }
+@keyframes tin { from { opacity: 0; transform: translateY(6px); } }
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 900px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .side { position: fixed; left: 0; top: 0; bottom: 0; width: 244px; transform: translateX(-100%); transition: transform .2s ease; }
+  .side.open { transform: none; }
+  .scrim { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 35; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .scrim.show { opacity: 1; pointer-events: auto; }
+  .burger { display: inline-flex; }
+  main { padding: 16px 14px 60px; }
+  .facts { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-accounts" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><path d="M17 11h4M19 9v4"/></symbol>
+  <symbol id="i-tasks" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/><path d="M18 16l2 2 3-3"/></symbol>
+  <symbol id="i-media" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 18l5-5 4 4 3-3 4 4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M5 12l14-8-4 8 4 8-14-8z"/></symbol>
+  <symbol id="i-docs" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h6M9 16h6"/></symbol>
+  <symbol id="i-cookie" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 4 4 0 0 1-4-4 4 4 0 0 1-5-5z"/><circle cx="9" cy="10" r=".9"/><circle cx="14" cy="14" r=".9"/><circle cx="9.5" cy="15.5" r=".9"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8.2 8.2 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H5v16h5"/><path d="M15 8l4 4-4 4M19 12H9"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v10M8 10l4 4 4-4M5 19h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+</svg>
+
+<!-- ============ 登录 ============ -->
+<div class="login" id="login" hidden>
+  <div class="login-card">
+    <div class="wordmark"><span class="glyph">m2a</span><span>muse2api<small>Rust 版管理面板</small></span></div>
+    <h1>登录管理面板</h1>
+    <p>输入服务端生成的 API Key（<code>m2a_</code> 开头）。它只保存在这台设备的浏览器里。</p>
+    <form id="login-form">
+      <label class="f">API Key<input type="password" id="login-key" autocomplete="current-password" placeholder="m2a_..." required></label>
+      <div class="badge err" id="login-err" hidden style="justify-content:center"></div>
+      <button class="btn primary" type="submit" id="login-btn">进入面板</button>
+    </form>
+  </div>
+</div>
+
+<!-- ============ 应用 ============ -->
+<div class="app" id="app" hidden>
+  <aside class="side" id="side" aria-label="导航">
+    <div class="wordmark"><span class="glyph">m2a</span><span>muse2api<small id="side-version">Rust · 管理面板</small></span></div>
+    <div class="health" id="health" role="status" aria-live="polite">
+      <span class="pulse" id="health-dot"></span><b id="health-text">检查中…</b><small id="health-sub">&nbsp;</small>
+    </div>
+    <nav>
+      <div class="navlabel">管理</div>
+      <a href="#overview" data-page="overview"><svg class="i"><use href="#i-overview"/></svg>概览</a>
+      <a href="#accounts" data-page="accounts"><svg class="i"><use href="#i-accounts"/></svg>账号池<span class="count" id="nav-accounts"></span></a>
+      <a href="#tasks" data-page="tasks"><svg class="i"><use href="#i-tasks"/></svg>任务<span class="count" id="nav-tasks"></span></a>
+      <a href="#media" data-page="media"><svg class="i"><use href="#i-media"/></svg>媒体库<span class="count" id="nav-media"></span></a>
+      <div class="navlabel">接入</div>
+      <a href="#play" data-page="play"><svg class="i"><use href="#i-play"/></svg>接口测试</a>
+      <a href="#docs" data-page="docs"><svg class="i"><use href="#i-docs"/></svg>接入文档</a>
+      <a href="#cookie" data-page="cookie"><svg class="i"><use href="#i-cookie"/></svg>获取 Cookie</a>
+    </nav>
+    <div class="side-foot">
+      <div class="themes" role="group" aria-label="主题">
+        <button type="button" data-theme="auto" title="跟随系统" aria-label="跟随系统"><svg class="i"><use href="#i-auto"/></svg></button>
+        <button type="button" data-theme="light" title="浅色" aria-label="浅色"><svg class="i"><use href="#i-sun"/></svg></button>
+        <button type="button" data-theme="dark" title="深色" aria-label="深色"><svg class="i"><use href="#i-moon"/></svg></button>
+      </div>
+      <button type="button" class="logout" id="signout"><svg class="i"><use href="#i-logout"/></svg>退出登录</button>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <div class="shell">
+    <header class="topbar">
+      <button type="button" class="burger" id="burger" aria-label="打开菜单" aria-controls="side" aria-expanded="false"><svg class="i"><use href="#i-menu"/></svg></button>
+      <span class="title" id="top-title">概览</span>
+      <span class="pulse" id="top-dot" aria-hidden="true"></span>
+    </header>
+
+    <main>
+      <!-- ---------- 概览 ---------- -->
+      <section class="page" id="page-overview" hidden>
+        <div class="page-head">
+          <div class="grow"><h1>概览</h1><div class="sub">账号健康、每周额度用量与最近任务。</div></div>
+          <div class="tools">
+            <button class="btn" id="ov-refresh" type="button"><svg class="i"><use href="#i-refresh"/></svg>刷新</button>
+          </div>
+        </div>
+        <div class="tiles" id="ov-tiles"></div>
+
+        <h2>账号额度</h2>
+        <div class="panel">
+          <div class="cardhead">每周用量与重置时间<a class="link" href="#accounts">管理账号</a></div>
+          <div class="ulist" id="ov-usage"></div>
+        </div>
+
+        <div class="grid2" style="margin-top:10px">
+          <div class="panel"><div class="cardhead">最近任务<a class="link" href="#tasks">查看全部</a></div><div class="list" id="ov-tasks"></div></div>
+          <div class="panel"><div class="cardhead">服务信息</div><div class="list" id="ov-service"></div></div>
+        </div>
+      </section>
+
+      <!-- ---------- 账号池 ---------- -->
+      <section class="page" id="page-accounts" hidden>
+        <div class="page-head">
+          <div class="grow"><h1>账号池</h1><div class="sub">池内 muse.ai 账号。额度用尽的账号会在每周重置后自动恢复。</div></div>
+          <div class="tools">
+            <button class="btn" id="acc-refresh" type="button"><svg class="i"><use href="#i-refresh"/></svg>刷新</button>
+            <button class="btn" id="acc-quota-all" type="button" title="逐个打开设置面板读取用量与重置时间"><svg class="i"><use href="#i-clock"/></svg>刷新全部额度</button>
+            <button class="btn" id="acc-keepalive-all" type="button" title="静默刷新所有账号的会话令牌">保活全部</button>
+            <button class="btn" id="acc-bulk-toggle" type="button">批量导入</button>
+            <button class="btn" id="acc-add-toggle" type="button"><svg class="i"><use href="#i-plus"/></svg>添加账号</button>
+          </div>
+        </div>
+        <div class="summary" id="acc-summary"></div>
+        <div class="cards" id="accounts"></div>
+
+        <div class="panel pad" id="add-panel" hidden style="margin-top:12px">
+          <h3 style="margin-top:0">添加 / 导入账号</h3>
+          <p class="muted" style="font-size:12.5px;margin:0 0 10px">从浏览器复制 muse.ai 的 Cookie 字符串粘贴进来。必要 cookie：<code>hatch_sess</code>；<code>hatch_vml</code> 可选。批量导入每行一个账号，格式 <code>标签 | cookie 串</code>，标签可省略。</p>
+          <div class="row" style="align-items:flex-start">
+            <div style="width:190px"><label class="f">标签（单条导入用）<input type="text" id="new-label" placeholder="例如 muse-main"></label></div>
+            <div style="flex:1"><label class="f">Cookie 字符串<textarea id="new-cookie" rows="4" placeholder="hatch_sess=...; hatch_vml=...&#10;或批量：&#10;acc-01 | hatch_sess=...&#10;acc-02 | hatch_sess=..."></textarea></label></div>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn primary" id="add-submit" type="button">导入</button>
+            <button class="btn ghost" id="add-clear" type="button">清空</button>
+            <span class="muted" id="add-result" style="font-size:12px"></span>
+          </div>
+        </div>
+
+        <div class="panel pad" id="bulk-panel" hidden style="margin-top:12px">
+          <h3 style="margin-top:0">批量导入</h3>
+          <p class="muted" style="font-size:12.5px;margin:0 0 10px">每行一个账号：<code>标签 | cookie 串</code> 或纯 cookie 串。重复的 cookie 会被服务端跳过。提交到 <code>/admin/accounts</code>。</p>
+          <textarea id="bulk-cookies" rows="7" placeholder="acc-01 | hatch_sess=...; hatch_gw=...; hatch_vml=...&#10;acc-02 | hatch_sess=...; hatch_gw=...;"></textarea>
+          <div class="row" style="margin-top:8px">
+            <button class="btn primary" id="bulk-submit" type="button">导入</button>
+            <button class="btn ghost" id="bulk-cancel" type="button">关闭</button>
+            <span class="muted" id="bulk-result" style="font-size:12px"></span>
+          </div>
+        </div>
+
+        <div class="panel pad" id="queue-panel" style="margin-top:12px">
+          <h3 style="margin-top:0">排队与生成时限</h3>
+          <p class="muted" style="font-size:12.5px;margin:0 0 10px">排队不占用生成时限：任务拿到并发槽位与账号后才开始计时，重试等待账号的时间也不计入。</p>
+          <div class="row">
+            <label class="f" style="max-width:280px">独立排队时限（秒，0 为不限）<input id="queue-timeout" type="number" min="0" max="86400" step="1" value="3600"></label>
+            <button class="btn" id="queue-save" type="button" style="align-self:flex-end">保存设置</button>
+            <span class="muted" id="queue-summary" style="font-size:12px;align-self:flex-end"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- 任务 ---------- -->
+      <section class="page" id="page-tasks" hidden>
+        <div class="page-head">
+          <div class="grow"><h1>任务</h1><div class="sub">生图 / 生视频的后台任务记录。点击一行查看详情。</div></div>
+          <div class="tools">
+            <button class="btn" id="task-refresh" type="button"><svg class="i"><use href="#i-refresh"/></svg>刷新</button>
+            <button class="btn danger" id="task-clear" type="button"><svg class="i"><use href="#i-trash"/></svg>清空记录</button>
+          </div>
+        </div>
+        <div class="filters">
+          <select id="f-status" aria-label="状态">
+            <option value="">全部状态</option>
+            <option value="queued">排队中</option>
+            <option value="processing">生成中</option>
+            <option value="completed">已完成</option>
+            <option value="failed">失败</option>
+          </select>
+          <select id="f-kind" aria-label="类型">
+            <option value="">全部类型</option>
+            <option value="image">图片</option>
+            <option value="video">视频</option>
+          </select>
+          <input type="text" id="f-q" placeholder="搜索 ID / 提示词" aria-label="搜索" style="flex:1;min-width:180px">
+          <label class="chk"><input type="checkbox" id="f-live" checked> 自动刷新</label>
+        </div>
+        <div class="panel">
+          <div class="tablewrap">
+            <table>
+              <thead><tr>
+                <th>任务 ID</th><th>类型</th><th>提示词</th><th>状态</th><th class="num">耗时</th><th>创建时间</th><th>结果</th><th></th>
+              </tr></thead>
+              <tbody id="task-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- 媒体库 ---------- -->
+      <section class="page" id="page-media" hidden>
+        <div class="page-head">
+          <div class="grow"><h1>媒体库</h1><div class="sub">生成结果落盘在 <code>data/media</code>，通过 <code>/v1/media/&lt;name&gt;</code> 对外提供。</div></div>
+          <div class="tools"><button class="btn" id="media-refresh" type="button"><svg class="i"><use href="#i-refresh"/></svg>刷新</button></div>
+        </div>
+        <div class="media-grid" id="media-grid"></div>
+      </section>
+
+      <!-- ---------- 接口测试 ---------- -->
+      <section class="page" id="page-play" hidden>
+        <div class="page-head">
+          <div class="grow"><h1>接口测试</h1><div class="sub">直接调本服务的 <code>/v1/*</code>，用来确认账号池可用。</div></div>
+        </div>
+        <div class="panel pad">
+          <div class="row" style="gap:14px;margin-bottom:12px">
+            <label class="f" style="max-width:190px">接口
+              <select id="play-kind">
+                <option value="image">生图 /v1/images/generations</option>
+                <option value="video">生视频 /v1/videos</option>
+                <option value="chat">对话 /v1/chat/completions</option>
+              </select>
+            </label>
+            <label class="f" style="max-width:170px">模型<input type="text" id="play-model" value="muse-image"></label>
+            <label class="f" style="max-width:150px" id="play-size-wrap">尺寸<input type="text" id="play-size" value="1024x1024" placeholder="留空用默认"></label>
+            <label class="f" style="max-width:130px" id="play-duration-wrap" hidden>时长（秒）<input type="number" id="play-duration" value="6" min="1" max="60"></label>
+          </div>
+          <label class="f">提示词<textarea id="play-prompt" rows="4" placeholder="描述你想生成的画面 / 想提问的内容"></textarea></label>
+          <div class="row" style="margin-top:10px">
+            <button class="btn primary" id="play-run" type="button"><svg class="i"><use href="#i-play"/></svg>发送请求</button>
+            <span class="muted" id="play-status" style="font-size:12px"></span>
+          </div>
+        </div>
+        <div class="panel" id="play-result-panel" style="margin-top:12px" hidden>
+          <div class="cardhead">返回结果</div>
+          <div class="pad" id="play-result"></div>
+        </div>
+      </section>
+
+      <!-- ---------- 接入文档 ---------- -->
+      <section class="page" id="page-docs" hidden>
+        <div class="page-head">
+          <div class="grow"><h1>接入文档</h1><div class="sub">OpenAI 兼容。把下游项目的 BASE URL 指向本服务即可。</div></div>
+        </div>
+        <div class="panel pad">
+          <h3 style="margin-top:0">接入信息</h3>
+          <dl class="kv" style="margin:0 0 12px">
+            <dt>BASE URL</dt><dd><input type="text" id="doc-base" readonly><button class="btn sm" id="doc-base-copy" type="button">复制</button></dd>
+            <dt>API Key</dt><dd><input type="text" id="doc-key" readonly><button class="btn sm" id="doc-key-copy" type="button">复制</button><button class="btn sm danger" id="doc-key-rotate" type="button">重新生成</button></dd>
+          </dl>
+          <p class="muted" style="font-size:12.5px;margin:0 0 14px">模型名：<code>muse-spark</code>（对话 / 代码）、<code>muse-image</code>（生图）、<code>muse-video</code>（生视频）。兼容任意 OpenAI SDK。</p>
+          <h3>curl</h3>
+          <pre><code id="doc-curl"></code></pre>
+          <h3>Python（openai SDK）</h3>
+          <pre><code id="doc-python"></code></pre>
+          <h3>Node.js</h3>
+          <pre><code id="doc-node"></code></pre>
+        </div>
+      </section>
+
+      <!-- ---------- 获取 Cookie ---------- -->
+      <section class="page" id="page-cookie" hidden>
+        <div class="page-head">
+          <div class="grow"><h1>获取 Cookie</h1><div class="sub">把手头已登录的 muse.ai 会话导入账号池。</div></div>
+        </div>
+        <div class="panel pad">
+          <h3 style="margin-top:0">为什么要用 Cookie</h3>
+          <p class="muted" style="font-size:12.5px;margin:0 0 12px">
+            muse.ai 的登录态存在 <code>httpOnly</code> cookie 里，页面脚本（控制台里敲 <code>document.cookie</code>、书签脚本）读不到，
+            只能从 <b>Network 面板的请求头</b> 里复制，或借助浏览器扩展的 <code>cookies</code> API。
+          </p>
+          <h3>手动复制（约 1 分钟）</h3>
+          <ol class="steps">
+            <li>用自己的浏览器打开 <code>https://muse.ai/</code> 并登录到能正常对话的界面。</li>
+            <li>按 <code>F12</code> 打开开发者工具，切到 <b>Network（网络）</b> 面板，勾选 <b>Preserve log / 保留日志</b>。</li>
+            <li>在页面里随便发一条消息，让请求出现在列表里；点其中任意一个发往 <code>muse.ai</code> 的请求。</li>
+            <li>在 <b>Headers → Request Headers</b> 里找到 <code>cookie:</code> 那一行，整行的值全选复制（它包含 httpOnly 的 <code>hatch_sess</code>）。</li>
+            <li>回到本页「账号池 → 添加账号」，粘贴后点「导入」。</li>
+          </ol>
+          <p class="muted" style="font-size:12.5px;margin:12px 0 0">
+            必要 cookie 只有 <code>hatch_sess</code>，建议同时带上 <code>hatch_vml</code>、<code>hatch_gw</code>。
+            会话大约 2 天到期，到期前用「保活」或重新导入一次即可。
+          </p>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <h3 id="modal-title"></h3>
+    <div class="body" id="modal-body"></div>
+    <div class="actions" id="modal-actions"></div>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+(() => {
+  const STORE_KEY = "muse2api.adminKey";
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const PAGES = { overview: "概览", accounts: "账号池", tasks: "任务", media: "媒体库", play: "接口测试", docs: "接入文档", cookie: "获取 Cookie" };
+  const state = {
+    page: "overview", key: "", accounts: [], stats: {}, tasks: [], media: [], cfg: {},
+    quotaBusy: new Set(), quotaAll: false, taskTimer: null, videoTimer: null,
+  };
+
+  /* ================= 工具 ================= */
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const pad2 = (x) => String(x).padStart(2, "0");
+  const pctCls = (p) => (p == null ? "" : Number(p) >= 80 ? "high" : Number(p) >= 50 ? "mid" : "");
+  const icon = (name) => `<svg class="i"><use href="#i-${name}"/></svg>`;
+
+  function fmtTime(ts) {
+    if (!ts) return "—";
+    const d = new Date(ts * 1000);
+    if (isNaN(d.getTime())) return "—";
+    const now = new Date();
+    const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    if (d.toDateString() === now.toDateString()) return `${hm}:${pad2(d.getSeconds())}`;
+    return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${hm}`;
+  }
+  function ago(ts) {
+    if (!ts) return "从未";
+    const s = Math.max(0, Date.now() / 1000 - ts);
+    if (s < 10) return "刚刚";
+    if (s < 60) return `${Math.floor(s)} 秒前`;
+    if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
+    if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
+    return `${Math.floor(s / 86400)} 天前`;
+  }
+  function fmtBytes(n) {
+    if (n == null) return "—";
+    if (n < 1024) return `${n} B`;
+    if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / 1048576).toFixed(1)} MB`;
+  }
+  function fmtDur(sec) {
+    if (sec == null || isNaN(sec)) return "—";
+    sec = Math.max(0, Number(sec));
+    if (sec < 60) return `${sec.toFixed(sec < 10 ? 1 : 0)} 秒`;
+    return `${Math.floor(sec / 60)} 分 ${Math.round(sec % 60)} 秒`;
+  }
+  // 剩余时间的人话描述
+  function countdown(sec) {
+    if (sec == null) return "";
+    if (sec <= 0) return "已到时间";
+    const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+    if (d >= 1) return `${d} 天 ${h} 小时`;
+    if (h >= 1) return `${h} 小时 ${m} 分`;
+    return `${Math.max(1, m)} 分钟`;
+  }
+  // 面板给的重置时间是「12月5日」「December 5」这类文本，解析成本地时间戳；
+  // 解析不出就只显示原文，不猜。
+  function parseReset(txt) {
+    if (!txt) return null;
+    const s = String(txt).trim();
+    let m = s.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*日(?:\s*(\d{1,2})[:：](\d{2}))?/);
+    if (m) {
+      const now = new Date();
+      const d = new Date(now.getFullYear(), Number(m[1]) - 1, Number(m[2]), m[3] ? Number(m[3]) : 0, m[4] ? Number(m[4]) : 0);
+      if (d.getTime() < Date.now() - 36 * 3600 * 1000) d.setFullYear(d.getFullYear() + 1);
+      return d.getTime() / 1000;
+    }
+    const cleaned = s.replace(/^[A-Za-z]+,\s*/, "").replace(/\s+/g, " ");
+    const t = Date.parse(cleaned);
+    if (!isNaN(t)) {
+      const d = new Date(t);
+      if (!/\d{4}/.test(s)) d.setFullYear(new Date().getFullYear());
+      if (d.getTime() < Date.now() - 36 * 3600 * 1000) d.setFullYear(d.getFullYear() + 1);
+      return d.getTime() / 1000;
+    }
+    return null;
+  }
+
+  function toast(msg, kind) {
+    const box = $("#toast");
+    const el = document.createElement("div");
+    el.className = "t " + (kind || "");
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(() => { el.style.opacity = "0"; el.style.transition = ".3s"; }, 3800);
+    setTimeout(() => el.remove(), 4200);
+  }
+  function openModal(title, bodyHTML, actions) {
+    $("#modal-title").textContent = title;
+    $("#modal-body").innerHTML = bodyHTML;
+    const box = $("#modal-actions");
+    box.innerHTML = "";
+    (actions || [{ label: "关闭", cls: "ghost" }]).forEach((a) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn " + (a.cls || "");
+      b.textContent = a.label;
+      b.onclick = () => { if (!a.onClick || a.onClick() !== false) closeModal(); };
+      box.appendChild(b);
+    });
+    $("#overlay").hidden = false;
+  }
+  function closeModal() { $("#overlay").hidden = true; }
+  function promptModal(title, value, hint, onOk) {
+    openModal(title, `<label class="f">${esc(hint || "")}<input type="text" id="modal-input" value="${esc(value || "")}"></label>`, [
+      { label: "取消", cls: "ghost" },
+      { label: "确定", cls: "primary", onClick: () => { const v = $("#modal-input").value.trim(); if (v) onOk(v); } },
+    ]);
+    setTimeout(() => $("#modal-input")?.focus(), 30);
+  }
+
+  /* ================= API ================= */
+  function errMsg(data, status) {
+    if (data) {
+      if (typeof data.detail === "string") return data.detail;
+      if (Array.isArray(data.detail)) return data.detail.map((e) => e.msg || "参数有误").join("; ");
+      if (typeof data.message === "string") return data.message;
+      if (data.error) return typeof data.error === "string" ? data.error : (data.error.message || JSON.stringify(data.error));
+    }
+    const hints = {
+      400: "请求参数有误", 403: "服务器拒绝了该请求", 404: "接口不存在，可能是版本不匹配",
+      409: "账号或任务正忙，请稍后重试", 429: "请求过于频繁", 500: "服务端内部错误",
+      502: "上游生成失败或超时", 503: "服务暂时不可用", 504: "网关超时",
+    };
+    return hints[status] || `请求失败（HTTP ${status}）`;
+  }
+  async function api(path, opts = {}) {
+    const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+    if (state.key) headers.Authorization = "Bearer " + state.key;
+    let r;
+    try {
+      r = await fetch(path, Object.assign({}, opts, { headers }));
+    } catch (e) {
+      throw new Error("网络不可达：" + e.message);
+    }
+    const txt = await r.text();
+    let data = null;
+    try { data = txt ? JSON.parse(txt) : null; } catch { data = null; }
+    if (r.status === 401) { signOut(!$("#app").hidden); throw new Error("API Key 无效或未填写"); }
+    if (!r.ok) throw new Error(errMsg(data, r.status));
+    return data;
+  }
+
+  /* ================= 登录 ================= */
+  function showLogin(msg) {
+    $("#login").hidden = false;
+    $("#app").hidden = true;
+    const err = $("#login-err");
+    if (msg) { err.textContent = msg; err.hidden = false; } else { err.hidden = true; }
+    setTimeout(() => $("#login-key")?.focus(), 30);
+  }
+  function signOut(fromError) {
+    state.key = "";
+    try { localStorage.removeItem(STORE_KEY); } catch {}
+    if (fromError) showLogin("登录已失效，请重新输入 API Key");
+    else showLogin("");
+  }
+  async function tryLogin(key, quiet) {
+    state.key = key.trim();
+    try {
+      await loadStatus();
+    } catch (e) {
+      state.key = "";
+      if (!quiet) showLogin(e.message);
+      return false;
+    }
+    try { localStorage.setItem(STORE_KEY, state.key); } catch {}
+    $("#login").hidden = true;
+    $("#app").hidden = false;
+    setPage(location.hash.slice(1) || "overview");
+    startHealthPoll();
+    return true;
+  }
+
+  /* ================= 状态 ================= */
+  async function loadStatus() {
+    const d = await api("/admin/status");
+    state.accounts = d.accounts || [];
+    state.stats = d.stats || {};
+    state.cfg = d.config || {};
+    state.baseUrl = d.base_url || "";
+    state.queue = d.generation_queue || null;
+    state.browser = !!d.browser_running;
+    state.essential = d.essential_cookies || [];
+    state.mediaCount = d.media_count != null ? d.media_count : state.mediaCount;
+    $("#nav-accounts").textContent = state.accounts.length || "";
+    $("#nav-tasks").textContent = (d.tasks || []).length || "";
+    $("#nav-media").textContent = state.mediaCount || "";
+    $("#side-version").textContent = "Rust · 管理面板";
+    if (d.tasks) state.tasks = d.tasks;
+    return d;
+  }
+  function countChecks() {
+    const s = state.stats || {};
+    return { total: s.total ?? state.accounts.length, healthy: s.healthy ?? 0, error: s.error ?? 0, disabled: s.disabled ?? 0, expiring: s.expiring ?? 0, expired: s.expired ?? 0 };
+  }
+  function setHealth(ok, text, sub) {
+    $("#health-dot").className = "pulse " + (ok ? "" : "bad");
+    $("#top-dot").className = "pulse " + (ok ? "" : "bad");
+    $("#health-text").textContent = text;
+    $("#health-sub").textContent = sub || "\u00a0";
+  }
+  function startHealthPoll() {
+    const tick = async () => {
+      try {
+        const r = await fetch("/healthz");
+        if (!r.ok) throw new Error(String(r.status));
+        const d = await r.json();
+        setHealth(true, "服务正常", "健康检查 " + fmtTime(d.time));
+      } catch {
+        setHealth(false, "无法连接服务", "请检查进程是否在运行");
+      }
+    };
+    tick();
+    setInterval(tick, 30000);
+  }
+
+  /* ================= 路由 ================= */
+  function closeDrawer() {
+    $("#side").classList.remove("open");
+    $("#scrim").classList.remove("show");
+    $("#burger").setAttribute("aria-expanded", "false");
+  }
+  function setPage(page) {
+    if (!PAGES[page]) page = "overview";
+    state.page = page;
+    $$(".page").forEach((p) => { p.hidden = p.id !== "page-" + page; });
+    $$(".side nav a").forEach((a) => a.classList.toggle("active", a.dataset.page === page));
+    $("#top-title").textContent = PAGES[page];
+    closeDrawer();
+    if (page === "overview") refreshOverview();
+    else if (page === "accounts") loadAccounts();
+    else if (page === "tasks") loadTasks();
+    else if (page === "media") loadMedia();
+    else if (page === "docs") renderDocs();
+  }
+
+  /* ================= 概览 ================= */
+  async function refreshOverview() {
+    try {
+      await loadStatus();
+      renderTiles();
+      renderUsage();
+      renderRecentTasks();
+      renderService();
+      setHealth(true, "服务正常", `${state.accounts.length} 个账号 · ${state.stats.healthy || 0} 个可用`);
+    } catch (e) {
+      $("#ov-tiles").innerHTML = `<div class="panel empty">加载失败：${esc(e.message)}</div>`;
+    }
+  }
+  function renderTiles() {
+    const c = countChecks();
+    const withQ = state.accounts.filter((a) => a.quota && a.quota.found && a.quota.weekly_used_pct != null);
+    const avg = withQ.length ? Math.round(withQ.reduce((s, a) => s + Number(a.quota.weekly_used_pct), 0) / withQ.length) : null;
+    const tiles = [
+      { k: "账号总数", v: c.total, s: `${c.disabled} 个已禁用` },
+      { k: "可用", v: c.healthy, cls: "ok", s: c.expiring ? `${c.expiring} 个会话将到期` : "状态正常" },
+      { k: "异常", v: c.error, cls: c.error ? "err" : "", s: c.expired ? `${c.expired} 个会话已过期` : "无过期会话" },
+      { k: "周用量均值", v: avg == null ? "—" : avg + "%", cls: avg == null ? "" : avg >= 80 ? "err" : avg >= 50 ? "warn" : "ok", s: withQ.length ? `${withQ.length} 个账号有数据` : "尚未查询额度" },
+      { k: "媒体文件", v: state.mediaCount ?? "—", s: "data/media" },
+    ];
+    $("#ov-tiles").innerHTML = tiles.map((t) => `<div class="tile ${t.cls || ""}"><div class="k">${t.k}</div><div class="v">${esc(t.v)}</div><div class="s">${esc(t.s)}</div></div>`).join("");
+  }
+  function resetCell(q) {
+    if (!q || !q.weekly_reset) return `<span class="ureset">重置时间未知</span>`;
+    const at = parseReset(q.weekly_reset);
+    const left = at ? at - Date.now() / 1000 : null;
+    const cd = left != null ? countdown(left) : "";
+    const soon = left != null && left < 48 * 3600;
+    return `<span class="ureset ${soon ? "soon" : ""}" title="${esc("面板显示的重置时间：" + q.weekly_reset)}">重置 ${esc(q.weekly_reset)}${cd ? " · " + esc(cd) : ""}</span>`;
+  }
+  function renderUsage() {
+    const box = $("#ov-usage");
+    if (!state.accounts.length) {
+      box.innerHTML = `<div class="empty">还没有账号。到「账号池 → 添加账号」导入一个 muse.ai 的 Cookie。</div>`;
+      return;
+    }
+    box.innerHTML = state.accounts.map((a) => {
+      const q = a.quota && a.quota.found ? a.quota : null;
+      const pct = q && q.weekly_used_pct != null ? Number(q.weekly_used_pct) : null;
+      const status = !a.enabled ? `<span class="badge mute">已禁用</span>` : a.ok === false ? `<span class="badge err">异常</span>` : a.ok === true ? `<span class="badge ok">可用</span>` : `<span class="badge warn">未检测</span>`;
+      return `<div class="urow">
+        <div class="uname"><b>${esc(a.label || a.id)}</b>${status}</div>
+        <div class="ubar">${pct == null ? "" : `<i class="${pctCls(pct)}" style="width:${Math.min(100, pct)}%"></i>`}</div>
+        <div class="uval">${pct == null ? "—" : esc(pct) + "%"}</div>
+        ${resetCell(q)}
+      </div>`;
+    }).join("");
+  }
+  function taskStatusBadge(t) {
+    const s = t.status || "";
+    if (s === "completed" || s === "succeeded" || s === "success") return `<span class="badge ok">已完成</span>`;
+    if (s === "failed") return `<span class="badge err">失败</span>`;
+    if (s === "processing") return `<span class="badge info">生成中</span>`;
+    return `<span class="badge warn">排队中</span>`;
+  }
+  function renderRecentTasks() {
+    const ts = (state.tasks || []).slice(0, 6);
+    const box = $("#ov-tasks");
+    if (!ts.length) { box.innerHTML = `<div class="empty">还没有任务</div>`; return; }
+    box.innerHTML = ts.map((t) => `<div class="item">
+      <span class="badge info">${t.kind === "video" ? "视频" : "图片"}</span>
+      <span class="ellip" style="max-width:260px" title="${esc(t.prompt)}">${esc(t.prompt || t.id)}</span>
+      <span class="v">${taskStatusBadge(t)} <span class="mono muted">${fmtTime(t.created_at)}</span></span>
+    </div>`).join("");
+  }
+  function renderService() {
+    const c = countChecks();
+    const rows = [
+      ["浏览器", state.browser ? "已启动" : "未启动"],
+      ["BASE URL", state.baseUrl || location.origin + "/v1"],
+      ["排队时限", state.queue ? `${state.queue.queue_timeout} 秒` : "—"],
+      ["账号池", `${c.healthy} 可用 / ${c.error} 异常 / ${c.disabled} 禁用`],
+      ["生图超时", `${state.cfg.image_timeout ?? "—"} 秒`],
+      ["生视频超时", `${state.cfg.video_timeout ?? "—"} 秒`],
+    ];
+    $("#ov-service").innerHTML = rows.map(([k, v]) => `<div class="item"><span class="k">${esc(k)}</span><span class="v" title="${esc(v)}">${esc(v)}</span></div>`).join("");
+  }
+
+  /* ================= 账号池 ================= */
+  function applyAccounts(d) {
+    state.accounts = d.accounts || [];
+    state.stats = d.stats || {};
+    $("#nav-accounts").textContent = state.accounts.length || "";
+    $("#nav-tasks").textContent = state.tasks.length || $("#nav-tasks").textContent;
+  }
+  async function loadAccounts() {
+    try {
+      const d = await api("/admin/accounts");
+      applyAccounts(d);
+      renderSummary();
+      renderAccounts();
+      loadQueue();
+    } catch (e) {
+      $("#accounts").innerHTML = `<div class="panel empty">加载失败：${esc(e.message)}</div>`;
+    }
+  }
+  function renderSummary() {
+    const c = countChecks();
+    const withQ = state.accounts.filter((a) => a.quota && a.quota.found && a.quota.weekly_used_pct != null);
+    const avg = withQ.length ? Math.round(withQ.reduce((s, a) => s + Number(a.quota.weekly_used_pct), 0) / withQ.length) : null;
+    const nearest = withQ.map((a) => parseReset(a.quota.weekly_reset)).filter(Boolean).sort((x, y) => x - y)[0];
+    $("#acc-summary").innerHTML = `<div class="panel pad" style="display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;align-items:center">
+      <span><b>${c.total}</b> 个账号</span>
+      <span class="badge ok">${c.healthy} 可用</span>
+      ${c.error ? `<span class="badge err">${c.error} 异常</span>` : ""}
+      ${c.disabled ? `<span class="badge mute">${c.disabled} 已禁用</span>` : ""}
+      ${c.expiring ? `<span class="badge warn">${c.expiring} 个会话将到期</span>` : ""}
+      <span class="muted">平均周用量 ${avg == null ? "—" : avg + "%"}</span>
+      <span class="muted">${nearest ? "最近重置：" + countdown(nearest - Date.now() / 1000) + "后" : "重置时间待查询"}</span>
+    </div>`;
+  }
+  function quotaBlock(a) {
+    const q = a.quota && a.quota.found ? a.quota : null;
+    const pct = q && q.weekly_used_pct != null ? Number(q.weekly_used_pct) : null;
+    if (pct == null) {
+      return `<div class="quota-block">
+        <div class="qline"><span>每周用量</span><span class="pct none">未查询</span></div>
+        <div class="bar dashed"></div>
+        <div class="qmeta"><span>${a.enabled ? "点「刷新额度」读取面板用量与重置时间" : "账号已禁用"}</span></div>
+      </div>`;
+    }
+    const at = parseReset(q.weekly_reset);
+    const left = at ? at - Date.now() / 1000 : null;
+    const cd = left != null ? countdown(left) : "";
+    const soon = left != null && left < 48 * 3600;
+    const stale = q.checked_at && Date.now() / 1000 - q.checked_at > 3600;
+    const plan = (q.plan || "").replace(/\s*plan\s*$/i, "") || "计划未知";
+    return `<div class="quota-block">
+      <div class="qline"><span>每周用量</span><span class="pct ${pctCls(pct)}">${esc(pct)}%</span></div>
+      <div class="bar"><i class="${pctCls(pct)}" style="width:${Math.min(100, Math.max(0, pct))}%"></i></div>
+      <div class="qmeta">
+        <span>${esc(plan)}</span>
+        <span class="reset ${soon ? "soon" : ""}" title="${esc("面板显示的重置时间：" + (q.weekly_reset || "未知"))}">${icon("clock")}${q.weekly_reset ? `重置 ${esc(q.weekly_reset)}` : "重置时间未知"}${cd ? `<span class="cd">· ${esc(cd)}后</span>` : ""}</span>
+        ${stale ? `<span class="stale" title="额度数据超过 1 小时，建议重新查询">数据 ${esc(ago(q.checked_at))}</span>` : ""}
+      </div>
+      ${q.extra_left ? `<div class="qmeta" style="margin-top:4px"><span>额外代币剩 ${esc(q.extra_left)}${q.extra_used_pct != null ? `（已用 ${esc(q.extra_used_pct)}%）` : ""}</span></div>` : ""}
+    </div>`;
+  }
+  function expiryFact(a) {
+    const ts = a.expires_at;
+    if (!ts) return "未知";
+    const left = ts - Date.now() / 1000;
+    if (left <= 0) return "已过期";
+    const d = left / 86400;
+    return d >= 1 ? `剩 ${d >= 10 ? Math.round(d) : d.toFixed(1)} 天` : `剩 ${Math.max(1, Math.floor(left / 3600))} 小时`;
+  }
+  function proxyFact(a) {
+    if (!a.proxy) return "默认网络";
+    const st = a.proxy_status;
+    if (!st || !st.checked_at) return a.proxy.server + "（未测试）";
+    return a.proxy.server + (st.proxy_reachable === true ? "（已连通）" : st.proxy_reachable === false ? "（未通过）" : "（未确认）");
+  }
+  function accountCard(a) {
+    const status = !a.enabled
+      ? `<span class="badge mute">已禁用</span>`
+      : a.ok === true ? `<span class="badge ok"><i class="dot"></i>可用</span>`
+      : a.ok === false ? `<span class="badge err"><i class="dot"></i>异常</span>`
+      : `<span class="badge warn"><i class="dot"></i>未检测</span>`;
+    const missing = a.essential_ok === false ? `<span class="badge err" title="缺少 hatch_sess，无法生成">缺核心</span>` : "";
+    const busy = state.quotaBusy.has(a.id);
+    return `<div class="acct ${a.enabled ? "" : "off"}" data-id="${esc(a.id)}">
+      <div class="acct-head">
+        <div class="who"><b>${esc(a.label || a.id)}</b>${status}${missing}</div>
+        <span class="id mono" title="${esc(a.id)}">${esc(a.id)}</span>
+      </div>
+      ${quotaBlock(a)}
+      <dl class="facts">
+        <div><dt>会话</dt><dd>${esc(expiryFact(a))}</dd></div>
+        <div><dt>最后使用</dt><dd>${esc(ago(a.last_used))}</dd></div>
+        <div><dt>Cookie</dt><dd>${esc(a.cookie_count ?? 0)} 个</dd></div>
+        <div><dt>代理</dt><dd title="${esc(proxyFact(a))}">${esc(proxyFact(a))}</dd></div>
+      </dl>
+      <div class="acts">
+        <button class="btn sm" data-act="test" data-id="${esc(a.id)}" ${busy ? "disabled" : ""}>测试</button>
+        <button class="btn sm" data-act="keepalive" data-id="${esc(a.id)}">保活</button>
+        <button class="btn sm" data-act="quota" data-id="${esc(a.id)}" ${busy ? "disabled" : ""}>${busy ? "查询中…" : "刷新额度"}</button>
+        <button class="btn sm ghost" data-act="proxy" data-id="${esc(a.id)}">代理</button>
+        <button class="btn sm ghost" data-act="toggle" data-id="${esc(a.id)}" data-enabled="${a.enabled ? 1 : 0}">${a.enabled ? "禁用" : "启用"}</button>
+        <button class="btn sm ghost" data-act="rename" data-id="${esc(a.id)}" data-label="${esc(a.label || "")}">改名</button>
+        <button class="btn sm ghost" data-act="cookies" data-id="${esc(a.id)}">更新 Cookie</button>
+        <button class="btn sm danger" data-act="delete" data-id="${esc(a.id)}" data-label="${esc(a.label || "")}">删除</button>
+      </div>
+    </div>`;
+  }
+  function renderAccounts() {
+    const box = $("#accounts");
+    if (!state.accounts.length) {
+      box.innerHTML = `<div class="panel empty">还没有账号。点右上角「添加账号」粘贴 muse.ai 的 Cookie 字符串。</div>`;
+      return;
+    }
+    box.innerHTML = state.accounts.map(accountCard).join("");
+  }
+  const findAcc = (id) => state.accounts.find((a) => a.id === id);
+
+  async function testAcc(id) {
+    const a = findAcc(id);
+    toast(`正在测试 ${a ? a.label : id}…（会真的打开 muse.ai）`, "");
+    try {
+      const r = await api(`/admin/accounts/${encodeURIComponent(id)}/test`, { method: "POST" });
+      const extra = r.quota && r.quota.weekly_used_pct != null ? `；周用量 ${r.quota.weekly_used_pct}%` : (r.quota_error ? `；额度读取失败：${r.quota_error}` : "");
+      toast((r.ok ? "✓ " : "✗ ") + (r.message || "完成") + extra, r.ok ? "ok" : "bad");
+    } catch (e) { toast("测试失败：" + e.message, "bad"); }
+    loadAccounts();
+  }
+  async function keepaliveOne(id) {
+    try {
+      const r = await api(`/admin/accounts/${encodeURIComponent(id)}/keepalive`, { method: "POST" });
+      toast(r.ok ? "✓ 会话已保活" : "✗ " + (r.message || "保活失败"), r.ok ? "ok" : "bad");
+    } catch (e) { toast("保活失败：" + e.message, "bad"); }
+    loadAccounts();
+  }
+  async function keepaliveAll() {
+    toast("正在静默保活全部账号（不占浏览器）…", "");
+    try {
+      const r = await api("/admin/accounts/keepalive", { method: "POST" });
+      toast(`保活完成：成功 ${r.ok ?? 0}，失败 ${r.failed ?? 0}`, "ok");
+    } catch (e) { toast("保活失败：" + e.message, "bad"); }
+    loadAccounts();
+  }
+  async function refreshQuota(id) {
+    if (state.quotaBusy.has(id)) return;
+    state.quotaBusy.add(id);
+    renderAccounts();
+    try {
+      const q = await api(`/admin/accounts/${encodeURIComponent(id)}/quota`, { method: "POST" });
+      if (q && q.found) {
+        const pct = q.weekly_used_pct != null ? `，周用量 ${q.weekly_used_pct}%` : "";
+        const reset = q.weekly_reset ? `，重置 ${q.weekly_reset}` : "";
+        toast(`额度已刷新${pct}${reset}`, "ok");
+      } else {
+        toast("设置面板里没有读到额度数据（页面结构可能变了）", "warn");
+      }
+    } catch (e) { toast("额度查询失败：" + e.message, "bad"); }
+    state.quotaBusy.delete(id);
+    loadAccounts();
+  }
+  async function refreshAllQuota() {
+    const list = state.accounts.filter((a) => a.enabled);
+    if (!list.length) { toast("没有启用的账号", "warn"); return; }
+    if (!confirm(`将逐个打开账号的设置面板读取用量与重置时间，共 ${list.length} 个账号，每个约 5–15 秒。继续？`)) return;
+    state.quotaAll = true;
+    let ok = 0, fail = 0;
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      state.quotaBusy.add(a.id);
+      renderAccounts();
+      try {
+        const q = await api(`/admin/accounts/${encodeURIComponent(a.id)}/quota`, { method: "POST" });
+        if (q && q.found) ok++; else fail++;
+      } catch { fail++; }
+      state.quotaBusy.delete(a.id);
+      renderSummary();
+      renderAccounts();
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    state.quotaAll = false;
+    toast(`额度刷新完成：成功 ${ok}，失败 ${fail}`, fail ? "warn" : "ok");
+    loadAccounts();
+  }
+  async function toggleAcc(id, enabled) {
+    try {
+      await api(`/admin/accounts/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ enabled }) });
+      toast(enabled ? "已启用" : "已禁用", "ok");
+    } catch (e) { toast("操作失败：" + e.message, "bad"); }
+    loadAccounts();
+  }
+  function renameAcc(id, label) {
+    promptModal("修改账号标签", label, "标签只用于本面板显示", async (v) => {
+      try {
+        await api(`/admin/accounts/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ label: v }) });
+        toast("已改名", "ok");
+      } catch (e) { toast("改名失败：" + e.message, "bad"); }
+      loadAccounts();
+    });
+  }
+  function updateCookies(id) {
+    openModal(`更新 Cookie · ${esc(id)}`, `<label class="f">粘贴新的 Cookie 字符串<textarea id="modal-cookie" rows="5" placeholder="hatch_sess=...; hatch_vml=..."></textarea></label>`, [
+      { label: "取消", cls: "ghost" },
+      {
+        label: "更新", cls: "primary", onClick: () => {
+          const txt = $("#modal-cookie").value.trim();
+          if (!txt) { toast("请先粘贴 Cookie", "warn"); return false; }
+          api(`/admin/accounts/${encodeURIComponent(id)}/cookies`, { method: "POST", body: JSON.stringify({ cookie_header: txt }) })
+            .then(() => { toast("Cookie 已更新", "ok"); loadAccounts(); })
+            .catch((e) => toast("更新失败：" + e.message, "bad"));
+        },
+      },
+    ]);
+  }
+  function proxyModal(id) {
+    const a = findAcc(id) || {};
+    const p = a.proxy || {};
+    openModal(`账号代理 · ${esc(a.label || id)}`, `
+      <p class="muted" style="font-size:12.5px;margin:0 0 10px">只对这一个账号生效，格式 <code>http://host:port</code>、<code>socks5://host:port</code> 或带账号密码的 URL。留空表示走默认网络。</p>
+      <label class="f">代理地址<input type="text" id="px-server" value="${esc(p.server || "")}" placeholder="http://127.0.0.1:7890"></label>
+      <div class="row" style="margin-top:8px">
+        <label class="f" style="flex:1">用户名<input type="text" id="px-user" value="${esc(p.username || "")}"></label>
+        <label class="f" style="flex:1">密码<input type="text" id="px-pass" value=""></label>
+      </div>`, [
+      { label: "取消", cls: "ghost" },
+      {
+        label: "保存", cls: "primary", onClick: () => {
+          const server = $("#px-server").value.trim();
+          const body = { proxy: { server, username: $("#px-user").value.trim(), password: $("#px-pass").value } };
+          api(`/admin/accounts/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) })
+            .then(() => { toast("代理已保存", "ok"); loadAccounts(); })
+            .catch((e) => toast("保存失败：" + e.message, "bad"));
+        },
+      },
+      {
+        label: "测试代理", cls: "", onClick: () => {
+          const body = { proxy: { server: $("#px-server").value.trim(), username: $("#px-user").value.trim(), password: $("#px-pass").value } };
+          toast("正在测试代理…", "");
+          api(`/admin/accounts/${encodeURIComponent(id)}/proxy/test`, { method: "POST", body: JSON.stringify(body) })
+            .then((r) => toast(r.ok ? "✓ 代理可用" : "✗ " + (r.message || "代理不可用"), r.ok ? "ok" : "bad"))
+            .catch((e) => toast("测试失败：" + e.message, "bad"));
+          return false;
+        },
+      },
+    ]);
+  }
+  async function delAcc(id, label) {
+    if (!confirm(`确定删除账号「${label || id}」？\n\n只会删掉本服务里的 Cookie，不影响浏览器里的登录。`)) return;
+    try {
+      await api(`/admin/accounts/${encodeURIComponent(id)}`, { method: "DELETE" });
+      toast("账号已删除", "ok");
+    } catch (e) { toast("删除失败：" + e.message, "bad"); }
+    loadAccounts();
+  }
+  async function addAccount() {
+    const label = $("#new-label").value.trim();
+    const cookie = $("#new-cookie").value.trim();
+    if (!cookie) { toast("请先粘贴 Cookie 字符串", "warn"); return; }
+    const lines = cookie.split("\n").map((s) => s.trim()).filter(Boolean);
+    const btn = $("#add-submit");
+    btn.disabled = true;
+    try {
+      const payload = lines.length > 1 ? { batch: cookie } : { label, cookie_header: cookie };
+      const r = await api("/admin/accounts", { method: "POST", body: JSON.stringify(payload) });
+      const added = (r.added || []).length;
+      const warn = r.warning ? `；${r.warning}` : "";
+      const msg = added ? `已导入 ${added} 个账号${warn}` : `没有新增账号（可能已存在）${warn}`;
+      $("#add-result").textContent = msg;
+      toast(msg, added ? (r.warning ? "warn" : "ok") : "warn");
+      if (added) { $("#new-cookie").value = ""; $("#new-label").value = ""; }
+    } catch (e) { toast("导入失败：" + e.message, "bad"); }
+    btn.disabled = false;
+    loadAccounts();
+  }
+  async function bulkImport() {
+    const txt = $("#bulk-cookies").value.trim();
+    if (!txt) { toast("请先粘贴内容", "warn"); return; }
+    const btn = $("#bulk-submit");
+    btn.disabled = true;
+    try {
+      const r = await api("/admin/accounts", { method: "POST", body: JSON.stringify({ batch: txt }) });
+      const added = (r.added || []).length;
+      const msg = added ? `已导入 ${added} 个账号${r.warning ? `；${r.warning}` : ""}` : "没有新增账号（可能已存在）";
+      $("#bulk-result").textContent = msg;
+      toast(msg, added ? (r.warning ? "warn" : "ok") : "warn");
+      if (added) $("#bulk-cookies").value = "";
+    } catch (e) { toast("导入失败：" + e.message, "bad"); }
+    btn.disabled = false;
+    loadAccounts();
+  }
+  async function loadQueue() {
+    try {
+      const q = await api("/admin/generation-queue");
+      if (q && q.queue_timeout != null) {
+        $("#queue-timeout").value = q.queue_timeout;
+        $("#queue-summary").textContent = q.queue_timeout > 0 ? `当前：排队超过 ${q.queue_timeout} 秒视为超时` : "当前：不限制排队时长";
+      }
+    } catch {}
+  }
+  async function saveQueue() {
+    const v = Number($("#queue-timeout").value);
+    if (!Number.isFinite(v) || v < 0) { toast("请填 0 或正整数", "warn"); return; }
+    try {
+      await api("/admin/generation-queue", { method: "PUT", body: JSON.stringify({ queue_timeout: Math.round(v) }) });
+      toast("排队设置已保存", "ok");
+      loadQueue();
+    } catch (e) { toast("保存失败：" + e.message, "bad"); }
+  }
+
+  /* ================= 任务 ================= */
+  function normStatus(s) {
+    if (s === "succeeded" || s === "success" || s === "done") return "completed";
+    return s || "queued";
+  }
+  async function loadTasks() {
+    try {
+      const d = await api("/admin/tasks?limit=100");
+      state.tasks = d.tasks || [];
+      $("#nav-tasks").textContent = state.tasks.length || "";
+      renderTasks();
+    } catch (e) {
+      $("#task-body").innerHTML = `<tr><td colspan="8" class="empty">加载失败：${esc(e.message)}</td></tr>`;
+    }
+  }
+  function renderTasks() {
+    const fs = $("#f-status").value, fk = $("#f-kind").value, fq = $("#f-q").value.trim().toLowerCase();
+    const rows = state.tasks.filter((t) => {
+      const st = normStatus(t.status);
+      if (fs && st !== fs) return false;
+      if (fk && t.kind !== fk) return false;
+      if (fq && !(`${t.id} ${t.prompt || ""}`.toLowerCase().includes(fq))) return false;
+      return true;
+    });
+    const body = $("#task-body");
+    if (!rows.length) {
+      body.innerHTML = `<tr><td colspan="8" class="empty">${state.tasks.length ? "没有符合条件的任务" : "还没有任务记录"}</td></tr>`;
+      return;
+    }
+    body.innerHTML = rows.map((t) => {
+      const st = normStatus(t.status);
+      const canOpen = st === "completed" && t.result && t.result.url;
+      const acc = state.accounts.find((a) => a.id === t.account);
+      const dur = t.elapsed != null ? t.elapsed : t.total_elapsed;
+      let out = "—";
+      if (canOpen) out = `<a href="${esc(t.result.url)}" target="_blank" onclick="event.stopPropagation()">查看结果</a> <span class="mono muted">${fmtBytes(t.result.bytes)}</span>`;
+      else if (t.error) out = `<span class="muted" title="${esc(t.error)}">${esc(String(t.error).slice(0, 60))}</span>`;
+      return `<tr data-task="${esc(t.id)}" style="cursor:pointer">
+        <td class="mono">${esc(String(t.id).slice(0, 10))}${acc ? `<br><small class="muted">${esc(acc.label)}</small>` : ""}</td>
+        <td><span class="badge info">${t.kind === "video" ? "视频" : "图片"}</span></td>
+        <td><span class="ellip" title="${esc(t.prompt)}">${esc(t.prompt || "—")}</span></td>
+        <td>${taskStatusBadge(t)}</td>
+        <td class="num mono">${esc(fmtDur(dur))}</td>
+        <td class="mono muted">${esc(fmtTime(t.created_at))}</td>
+        <td>${out}</td>
+        <td><button class="btn sm danger" data-act="del-task" data-id="${esc(t.id)}">删</button></td>
+      </tr>`;
+    }).join("");
+  }
+  function taskDetail(id) {
+    const t = state.tasks.find((x) => x.id === id);
+    if (!t) return;
+    const media = t.result && t.result.url
+      ? (t.kind === "video" ? `<video src="${esc(t.result.url)}" controls style="width:100%;border-radius:8px;margin-bottom:10px"></video>`
+        : `<img src="${esc(t.result.url)}" style="width:100%;border-radius:8px;margin-bottom:10px" alt="">`)
+      : "";
+    const rows = [
+      ["任务 ID", t.id], ["类型", t.kind === "video" ? "视频" : "图片"], ["状态", normStatus(t.status)],
+      ["账号", t.account || "—"], ["尝试", t.attempt || 1],
+      ["排队耗时", t.queue_elapsed != null ? fmtDur(t.queue_elapsed) : "—"],
+      ["生成耗时", t.elapsed != null ? fmtDur(t.elapsed) : "—"],
+      ["总耗时", t.total_elapsed != null ? fmtDur(t.total_elapsed) : "—"],
+      ["创建时间", fmtTime(t.created_at)], ["更新时间", fmtTime(t.updated_at)],
+    ];
+    openModal("任务详情", `${media}
+      <dl class="kv" style="grid-template-columns:96px minmax(0,1fr)">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono" style="word-break:break-all">${esc(v)}</dd>`).join("")}</dl>
+      <div style="margin-top:12px"><div class="muted" style="font-size:11.5px;margin-bottom:4px">提示词</div><pre style="margin:0;white-space:pre-wrap">${esc(t.prompt || "—")}</pre></div>
+      ${t.error ? `<div style="margin-top:12px"><div class="muted" style="font-size:11.5px;margin-bottom:4px">错误</div><pre style="margin:0;white-space:pre-wrap;color:var(--err)">${esc(t.error)}</pre></div>` : ""}`,
+      [{ label: "关闭", cls: "ghost" }]);
+  }
+  async function delTask(id) {
+    try { await api("/admin/tasks/" + encodeURIComponent(id), { method: "DELETE" }); toast("已删除", "ok"); }
+    catch (e) { toast("删除失败：" + e.message, "bad"); }
+    loadTasks();
+  }
+  async function clearTasks() {
+    if (!confirm("确定清空全部任务记录？已生成的媒体文件不会被删除。")) return;
+    try {
+      const r = await api("/admin/tasks/clear", { method: "POST", body: JSON.stringify({ keep: 0 }) });
+      toast(`已清空 ${r.removed ?? 0} 条记录`, "ok");
+    } catch (e) { toast("清空失败：" + e.message, "bad"); }
+    loadTasks();
+  }
+
+  /* ================= 媒体库 ================= */
+  async function loadMedia() {
+    try {
+      const d = await api("/admin/media");
+      state.media = d.media || [];
+      $("#nav-media").textContent = state.media.length || "";
+      renderMedia();
+    } catch (e) {
+      $("#media-grid").innerHTML = `<div class="panel empty">加载失败：${esc(e.message)}</div>`;
+    }
+  }
+  function renderMedia() {
+    const box = $("#media-grid");
+    if (!state.media.length) { box.innerHTML = `<div class="panel empty">还没有生成任何媒体文件</div>`; return; }
+    box.innerHTML = state.media.map((m) => {
+      const isVideo = m.kind === "video";
+      const thumb = isVideo
+        ? `<div class="thumb">${m.thumbnail_url ? `<img src="${esc(m.thumbnail_url)}" loading="lazy" alt="" onerror="this.remove()">` : ""}<span class="play">▶</span></div>`
+        : `<div class="thumb"><img src="${esc(m.url)}" loading="lazy" alt=""></div>`;
+      return `<div class="mtile" data-media="${esc(m.name)}" style="cursor:pointer">
+        ${thumb}
+        <div class="meta">
+          <div class="nm" title="${esc(m.name)}">${esc(m.name)}</div>
+          <div style="margin-top:3px">${fmtBytes(m.bytes)} · ${fmtTime(m.mtime)}</div>
+          <div class="ac">
+            <a class="badge info" href="${esc(m.url)}" target="_blank" onclick="event.stopPropagation()">打开</a>
+            <a class="badge mute" href="${esc(m.url)}" download onclick="event.stopPropagation()">下载</a>
+            <a class="badge err" href="javascript:void(0)" data-act="del-media" data-name="${esc(m.name)}" onclick="event.stopPropagation()">删除</a>
+          </div>
+        </div>
+      </div>`;
+    }).join("");
+  }
+  function previewMedia(name) {
+    const m = state.media.find((x) => x.name === name);
+    if (!m) return;
+    const body = m.kind === "video"
+      ? `<video src="${esc(m.url)}" controls autoplay style="width:100%;max-height:64vh;border-radius:8px;background:#000"></video>`
+      : `<img src="${esc(m.url)}" style="width:100%;max-height:64vh;object-fit:contain;border-radius:8px" alt="">`;
+    openModal(m.name, `${body}<div class="muted mono" style="margin-top:8px;font-size:11.5px">${fmtBytes(m.bytes)} · ${fmtTime(m.mtime)} · ${esc(m.url)}</div>`, [
+      { label: "下载", cls: "", onClick: () => { window.open(m.url, "_blank"); return false; } },
+      { label: "关闭", cls: "ghost" },
+    ]);
+  }
+  async function delMedia(name) {
+    if (!confirm(`删除文件 ${name}？删除后无法恢复。`)) return;
+    try {
+      await api("/admin/media/delete", { method: "POST", body: JSON.stringify({ names: [name] }) });
+      toast("已删除", "ok");
+    } catch (e) { toast("删除失败：" + e.message, "bad"); }
+    loadMedia();
+  }
+
+  /* ================= 接口测试 ================= */
+  function syncPlayForm() {
+    const kind = $("#play-kind").value;
+    $("#play-size-wrap").hidden = kind !== "image";
+    $("#play-duration-wrap").hidden = kind !== "video";
+    $("#play-model").value = kind === "image" ? "muse-image" : kind === "video" ? "muse-video" : "muse-spark";
+  }
+  async function runPlay() {
+    const kind = $("#play-kind").value;
+    const prompt = $("#play-prompt").value.trim();
+    if (!prompt) { toast("请先填提示词", "warn"); return; }
+    const btn = $("#play-run");
+    btn.disabled = true;
+    $("#play-status").textContent = "请求中…";
+    $("#play-result-panel").hidden = false;
+    $("#play-result").innerHTML = `<div class="muted">等待上游生成，图片通常 30–120 秒…</div>`;
+    const t0 = Date.now();
+    try {
+      if (kind === "image") {
+        const body = { model: "muse-image", prompt, response_format: "url" };
+        const size = $("#play-size").value.trim();
+        if (size) body.size = size;
+        const d = await api("/v1/images/generations", { method: "POST", body: JSON.stringify(body) });
+        const item = d.data && d.data[0];
+        const url = item && (item.url || (item.b64_json ? "data:image/png;base64," + item.b64_json : ""));
+        $("#play-result").innerHTML = url
+          ? `<img src="${esc(url)}" style="max-width:100%;border-radius:8px" alt=""><div class="mono muted" style="margin-top:8px;font-size:11.5px">${esc(url)}</div>`
+          : `<pre style="margin:0">${esc(JSON.stringify(d, null, 2))}</pre>`;
+        $("#play-status").textContent = `完成，用时 ${fmtDur((Date.now() - t0) / 1000)}`;
+      } else if (kind === "chat") {
+        const body = { model: "muse-spark", messages: [{ role: "user", content: prompt }], stream: false };
+        const d = await api("/v1/chat/completions", { method: "POST", body: JSON.stringify(body) });
+        const text = d.choices && d.choices[0] && d.choices[0].message ? d.choices[0].message.content : JSON.stringify(d, null, 2);
+        $("#play-result").innerHTML = `<pre style="margin:0;white-space:pre-wrap">${esc(text)}</pre>`;
+        $("#play-status").textContent = `完成，用时 ${fmtDur((Date.now() - t0) / 1000)}`;
+      } else {
+        const body = { model: "muse-video", prompt, duration: Number($("#play-duration").value) || 6 };
+        const d = await api("/v1/videos", { method: "POST", body: JSON.stringify(body) });
+        const id = d.id || d.task_id;
+        $("#play-result").innerHTML = `<div class="muted">任务 <span class="mono">${esc(id)}</span> 已排队，正在轮询进度…</div>`;
+        $("#play-status").textContent = "生成中…";
+        await pollVideo(id, t0);
+        loadTasks();
+      }
+    } catch (e) {
+      $("#play-result").innerHTML = `<div class="badge err">请求失败</div><pre style="margin:8px 0 0;white-space:pre-wrap">${esc(e.message)}</pre>`;
+      $("#play-status").textContent = "失败";
+    }
+    btn.disabled = false;
+  }
+  function pollVideo(id, t0) {
+    return new Promise((resolve) => {
+      const started = Date.now();
+      const timer = setInterval(async () => {
+        try {
+          const d = await api("/v1/videos/" + encodeURIComponent(id));
+          const st = normStatus(d.status);
+          const p = d.progress != null ? Math.round(d.progress) : null;
+          if (st === "completed" && (d.url || (d.result && d.result.url))) {
+            clearInterval(timer);
+            const url = d.url || d.result.url;
+            $("#play-result").innerHTML = `<video src="${esc(url)}" controls autoplay style="max-width:100%;border-radius:8px"></video><div class="mono muted" style="margin-top:8px;font-size:11.5px">${esc(url)}</div>`;
+            $("#play-status").textContent = `完成，用时 ${fmtDur((Date.now() - t0) / 1000)}`;
+            resolve();
+          } else if (st === "failed") {
+            clearInterval(timer);
+            $("#play-result").innerHTML = `<div class="badge err">生成失败</div><pre style="margin:8px 0 0;white-space:pre-wrap">${esc(d.error || "未知错误")}</pre>`;
+            $("#play-status").textContent = "失败";
+            resolve();
+          } else {
+            $("#play-result").innerHTML = `<div class="muted">任务 <span class="mono">${esc(id)}</span> · ${st === "processing" ? "生成中" : "排队中"}${p != null ? ` · ${p}%` : ""} · 已等待 ${fmtDur((Date.now() - started) / 1000)}</div>`;
+          }
+          if (Date.now() - started > 15 * 60 * 1000) { clearInterval(timer); $("#play-status").textContent = "轮询超时，任务仍在后台运行"; resolve(); }
+        } catch (e) {
+          clearInterval(timer);
+          $("#play-result").innerHTML = `<div class="badge err">查询任务失败</div><pre style="margin:8px 0 0">${esc(e.message)}</pre>`;
+          resolve();
+        }
+      }, 4000);
+    });
+  }
+
+  /* ================= 接入文档 ================= */
+  async function renderDocs() {
+    let info = null;
+    try { info = await api("/admin/apikey"); } catch {}
+    const base = (info && info.base_url) || state.baseUrl || location.origin + "/v1";
+    const key = (info && info.api_key) || state.key;
+    $("#doc-base").value = base;
+    $("#doc-key").value = key;
+    $("#doc-curl").textContent =
+`curl ${base}/images/generations \\
+  -H "Authorization: Bearer ${key}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model":"muse-image","prompt":"一只在雨里打伞的柴犬，电影感","response_format":"url"}'`;
+    $("#doc-python").textContent =
+`from openai import OpenAI
+
+client = OpenAI(base_url="${base}", api_key="${key}")
+
+img = client.images.generate(model="muse-image", prompt="一只在雨里打伞的柴犬，电影感")
+print(img.data[0].url)
+
+chat = client.chat.completions.create(
+    model="muse-spark",
+    messages=[{"role": "user", "content": "用三句话解释量子纠缠"}],
+)
+print(chat.choices[0].message.content)`;
+    $("#doc-node").textContent =
+`import OpenAI from "openai";
+
+const client = new OpenAI({ baseURL: "${base}", apiKey: "${key}" });
+const img = await client.images.generate({ model: "muse-image", prompt: "一只在雨里打伞的柴犬，电影感" });
+console.log(img.data[0].url);`;
+  }
+  async function copyEl(sel) {
+    const el = $(sel);
+    const text = el.value != null ? el.value : el.textContent;
+    try { await navigator.clipboard.writeText(text); toast("已复制到剪贴板", "ok"); }
+    catch { el.select && el.select(); toast("复制失败，请手动选中复制", "warn"); }
+  }
+  async function rotateKey() {
+    if (!confirm("重新生成 API Key？\n\n旧 Key 会立即失效，已接入的下游项目必须同步更新，否则会报 401。")) return;
+    try {
+      const d = await api("/admin/apikey/rotate", { method: "POST" });
+      state.key = d.api_key;
+      try { localStorage.setItem(STORE_KEY, state.key); } catch {}
+      renderDocs();
+      toast("已生成新 Key 并立即生效", "ok");
+    } catch (e) { toast("生成失败：" + e.message, "bad"); }
+  }
+
+  /* ================= 主题 ================= */
+  function applyTheme(mode) {
+    const root = document.documentElement;
+    if (mode === "light" || mode === "dark") root.dataset.theme = mode;
+    else delete root.dataset.theme;
+    try { localStorage.setItem("muse2api.theme", mode); } catch {}
+    $$(".themes button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.theme === mode)));
+  }
+
+  /* ================= 事件 ================= */
+  function bind() {
+    $("#login-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const k = $("#login-key").value.trim();
+      if (!k) return;
+      const btn = $("#login-btn");
+      btn.disabled = true;
+      tryLogin(k, false).finally(() => { btn.disabled = false; });
+    });
+    $("#signout").addEventListener("click", () => signOut(false));
+    $$(".themes button").forEach((b) => b.addEventListener("click", () => applyTheme(b.dataset.theme)));
+    $("#burger").addEventListener("click", () => {
+      const open = $("#side").classList.toggle("open");
+      $("#scrim").classList.toggle("show", open);
+      $("#burger").setAttribute("aria-expanded", String(open));
+    });
+    $("#scrim").addEventListener("click", closeDrawer);
+    $("#overlay").addEventListener("click", (e) => { if (e.target === $("#overlay")) closeModal(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeModal(); closeDrawer(); } });
+
+    $$(".side nav a").forEach((a) => a.addEventListener("click", (e) => {
+      e.preventDefault();
+      try { history.replaceState(null, "", "#" + a.dataset.page); } catch {}
+      setPage(a.dataset.page);
+    }));
+    $("#ov-refresh").addEventListener("click", refreshOverview);
+    $("#acc-refresh").addEventListener("click", loadAccounts);
+    $("#acc-quota-all").addEventListener("click", refreshAllQuota);
+    $("#acc-keepalive-all").addEventListener("click", keepaliveAll);
+    $("#acc-add-toggle").addEventListener("click", () => { $("#add-panel").hidden = !$("#add-panel").hidden; });
+    $("#acc-bulk-toggle").addEventListener("click", () => { $("#bulk-panel").hidden = !$("#bulk-panel").hidden; });
+    $("#add-submit").addEventListener("click", addAccount);
+    $("#add-clear").addEventListener("click", () => { $("#new-label").value = ""; $("#new-cookie").value = ""; $("#add-result").textContent = ""; });
+    $("#bulk-submit").addEventListener("click", bulkImport);
+    $("#bulk-cancel").addEventListener("click", () => { $("#bulk-panel").hidden = true; });
+    $("#queue-save").addEventListener("click", saveQueue);
+
+    $("#accounts").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-act]");
+      if (!b) return;
+      const id = b.dataset.id, act = b.dataset.act;
+      if (act === "test") testAcc(id);
+      else if (act === "keepalive") keepaliveOne(id);
+      else if (act === "quota") refreshQuota(id);
+      else if (act === "proxy") proxyModal(id);
+      else if (act === "toggle") toggleAcc(id, b.dataset.enabled !== "1");
+      else if (act === "rename") renameAcc(id, b.dataset.label);
+      else if (act === "cookies") updateCookies(id);
+      else if (act === "delete") delAcc(id, b.dataset.label);
+    });
+
+    $("#task-refresh").addEventListener("click", loadTasks);
+    $("#task-clear").addEventListener("click", clearTasks);
+    ["f-status", "f-kind"].forEach((id) => $("#" + id).addEventListener("change", renderTasks));
+    $("#f-q").addEventListener("input", renderTasks);
+    $("#task-body").addEventListener("click", (e) => {
+      const del = e.target.closest('[data-act="del-task"]');
+      if (del) { e.stopPropagation(); delTask(del.dataset.id); return; }
+      const row = e.target.closest("[data-task]");
+      if (row) taskDetail(row.dataset.task);
+    });
+
+    $("#media-refresh").addEventListener("click", loadMedia);
+    $("#media-grid").addEventListener("click", (e) => {
+      const del = e.target.closest('[data-act="del-media"]');
+      if (del) { e.preventDefault(); delMedia(del.dataset.name); return; }
+      const tile = e.target.closest("[data-media]");
+      if (tile) previewMedia(tile.dataset.media);
+    });
+
+    $("#play-kind").addEventListener("change", syncPlayForm);
+    $("#play-run").addEventListener("click", runPlay);
+
+    $("#doc-base-copy").addEventListener("click", () => copyEl("#doc-base"));
+    $("#doc-key-copy").addEventListener("click", () => copyEl("#doc-key"));
+    $("#doc-key-rotate").addEventListener("click", rotateKey);
+
+    window.addEventListener("hashchange", () => {
+      if (state.key) setPage(location.hash.slice(1) || "overview");
+    });
+    setInterval(() => {
+      if (!state.key) return;
+      if (state.page === "tasks" && $("#f-live").checked) loadTasks();
+      else if (state.page === "overview") refreshOverview();
+      else if (state.page === "accounts") { renderSummary(); renderAccounts(); }
+    }, 30000);
+  }
+
+  /* ================= 启动 ================= */
+  function boot() {
+    bind();
+    applyTheme(localStorage.getItem("muse2api.theme") || "auto");
+    syncPlayForm();
+    const urlKey = new URLSearchParams(location.search).get("key");
+    let saved = "";
+    try { saved = localStorage.getItem(STORE_KEY) || ""; } catch {}
+    if (urlKey) {
+      history.replaceState(null, "", location.pathname + location.hash);
+      tryLogin(urlKey, false);
+    } else if (saved) {
+      tryLogin(saved, true).then((ok) => { if (!ok) showLogin(""); });
+    } else {
+      showLogin("");
+    }
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
