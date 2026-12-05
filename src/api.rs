@@ -1467,10 +1467,15 @@ async fn create_video(
     auth: Auth,
     request: axum::extract::Request,
 ) -> Result<Json<Value>, ApiError> {
-    let (req, uploaded) = parse_video_body(&state, request).await?;
+    let (mut req, uploaded) = parse_video_body(&state, request).await?;
     let mut refs = video_references(&req).map_err(|e| api_err(400, &e))?;
     refs.extend(uploaded);
     let prepared = prepare_refs(&state, &refs, "参考素材").await?;
+    // multipart 上传的图只存在于 `prepared` 里，必须回填到 `req.images`，
+    // 否则 build_video_prompt 会以为「没有参考图」，写出「纯文本全新生成」这种自相矛盾的指令。
+    if !prepared.is_empty() {
+        req.images = Some(prepared.iter().cloned().map(Value::String).collect());
+    }
     let kinds = reference_kinds(&prepared);
     let prompt = build_video_prompt(&req, Some(&kinds));
     let timeout = req.timeout.unwrap_or(state.cfg.video_timeout);
