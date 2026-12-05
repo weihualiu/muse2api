@@ -1,6 +1,6 @@
 //! HTTP 接口层：OpenAI 兼容 API + 管理后台 API + 管理页面。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -13,6 +13,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
 use base64::Engine as _;
+use bytes::Bytes;
 use futures_util::StreamExt;
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
@@ -39,12 +40,27 @@ const MIB: usize = 1024 * 1024;
 /// 不放宽的话「带参考视频/音频/文档的请求」会在进业务校验前被 413 掉。
 pub const MAX_REQUEST_BODY: usize = MAX_REFERENCE_TOTAL_BYTES / 3 * 4 + 16 * MIB;
 
+/// 不落盘模式下，成品在内存缓存里的最长保留时间。
+/// 只按 TTL 回收，**不**在首次下载后立刻删除：ArcReel 可能对同一成片
+/// 既走 `/v1/media/{name}` 又走 `/v1/videos/{id}/content`，或失败重试，
+/// 删早了会把正常流程打断。
+const MEDIA_CACHE_TTL: Duration = Duration::from_secs(30 * 60);
+
 pub struct AppState {
     pub cfg: &'static Config,
     pub store: Arc<Store>,
     pub engine: Arc<crate::engine::Engine>,
     pub service: Arc<Service>,
     pub api_key: std::sync::RwLock<String>,
+    /// `MUSE2API_PERSIST_MEDIA=0` 时的成品内存缓存，key 为 media_dir 下的文件名。
+    pub media_cache: std::sync::RwLock<HashMap<String, CachedMedia>>,
+}
+
+/// 内存里暂存的成品：字节 + MIME + 入缓存时间。
+pub struct CachedMedia {
+    pub bytes: Bytes,
+    pub mime: String,
+    pub stored_at: Instant,
 }
 
 /// 解析对外基址：显式配置 > 反代头 > Host 头 > 本地兜底。
@@ -114,6 +130,64 @@ impl AppState {
         format!("{base}/v1/media/{name}")
     }
 
+    /// 不落盘模式：把成品收进内存缓存并删除磁盘文件。
+    /// 落盘模式、文件名为空或读取失败时什么都不做，磁盘文件原样保留。
+    async fn stash_media(&self, filename: &str, bytes: Vec<u8>, mime_hint: &str) {
+        if self.cfg.persist_media || filename.is_empty() || bytes.is_empty() {
+            return;
+        }
+        let mime = if mime_hint.trim().is_empty() {
+            mime_guess::from_path(filename)
+                .first_or_octet_stream()
+                .to_string()
+        } else {
+            mime_hint.to_string()
+        };
+        self.reap_media_cache();
+        {
+            let mut cache = self.media_cache.write().unwrap();
+            cache.insert(
+                filename.to_string(),
+                CachedMedia {
+                    bytes: Bytes::from(bytes),
+                    mime,
+                    stored_at: Instant::now(),
+                },
+            );
+        }
+        let _ = tokio::fs::remove_file(self.cfg.media_dir().join(filename)).await;
+    }
+
+    /// 从磁盘读成品再入缓存（用于拿不到内存字节的任务路径）。
+    async fn stash_media_from_disk(&self, filename: &str, path: &std::path::Path, mime_hint: &str) {
+        if self.cfg.persist_media || filename.is_empty() {
+            return;
+        }
+        if let Ok(bytes) = tokio::fs::read(path).await {
+            self.stash_media(filename, bytes, mime_hint).await;
+        }
+    }
+
+    /// 丢掉过期条目。每次读写缓存都顺手扫一遍，省掉后台清理任务。
+    fn reap_media_cache(&self) {
+        let mut cache = self.media_cache.write().unwrap();
+        let now = Instant::now();
+        cache.retain(|_, v| now.duration_since(v.stored_at) < MEDIA_CACHE_TTL);
+    }
+
+    fn cached_media(&self, name: &str) -> Option<(Bytes, String)> {
+        self.reap_media_cache();
+        let cache = self.media_cache.read().unwrap();
+        cache
+            .get(name)
+            .map(|c| (c.bytes.clone(), c.mime.clone()))
+    }
+
+    /// 命中内存缓存时直接构造响应（支持 Range）；未命中返回 None，由调用方回落磁盘。
+    fn cached_media_response(&self, name: &str, range: Option<&str>) -> Option<Response> {
+        let (bytes, mime) = self.cached_media(name)?;
+        Some(bytes_response(bytes, &mime, range))
+    }
 }
 
 // ---------------------------------------------------------------- 错误
@@ -248,6 +322,11 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/videos/generations", post(create_video))
         .route("/v1/videos/:task_id", get(get_video))
         .route("/v1/videos/generations/:task_id", get(get_video))
+        .route("/v1/videos/:task_id/content", get(get_video_content))
+        .route(
+            "/v1/videos/generations/:task_id/content",
+            get(get_video_content),
+        )
         .route("/v1/chat/completions", post(chat_completions))
         .route("/v1/responses", post(responses_api))
         .route("/v1/media/:name", get(get_media))
@@ -469,6 +548,42 @@ fn safe_name(name: &str) -> bool {
     !name.is_empty() && !name.contains('/') && !name.contains('\\') && !name.contains("..")
 }
 
+/// 内存缓存里的成品响应：Range 行为与 `file_response` 保持一致，
+/// 这样 Safari/iOS 与拖进度条的场景在不落盘模式下也能正常工作。
+fn bytes_response(bytes: Bytes, content_type: &str, range: Option<&str>) -> Response {
+    let size = bytes.len() as u64;
+    match range
+        .map(|h| parse_range(h, size))
+        .unwrap_or(RangeOutcome::Full)
+    {
+        RangeOutcome::Unsatisfiable => Response::builder()
+            .status(StatusCode::RANGE_NOT_SATISFIABLE)
+            .header(header::CONTENT_RANGE, format!("bytes */{size}"))
+            .header(header::ACCEPT_RANGES, "bytes")
+            .body(Body::empty())
+            .unwrap(),
+        RangeOutcome::Full => Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, content_type)
+            .header(header::CONTENT_LENGTH, size)
+            .header(header::ACCEPT_RANGES, "bytes")
+            .body(Body::from(bytes))
+            .unwrap(),
+        RangeOutcome::Partial(start, end) => {
+            let len = end - start + 1;
+            let slice = bytes.slice(start as usize..end as usize + 1);
+            Response::builder()
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header(header::CONTENT_TYPE, content_type)
+                .header(header::CONTENT_LENGTH, len)
+                .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{size}"))
+                .header(header::ACCEPT_RANGES, "bytes")
+                .body(Body::from(slice))
+                .unwrap()
+        }
+    }
+}
+
 async fn get_media(
     State(state): State<Arc<AppState>>,
     Path(name): Path<String>,
@@ -481,6 +596,9 @@ async fn get_media(
         .get(header::RANGE)
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
+    if let Some(resp) = state.cached_media_response(&name, range.as_deref()) {
+        return resp;
+    }
     file_response(state.cfg.media_dir().join(name), None, None, range.as_deref()).await
 }
 
@@ -535,7 +653,12 @@ async fn image_response(state: &AppState, base: &str, req: &ImageRequest, res: &
         "bytes": res.size,
     });
     if req.response_format == "b64_json" {
-        if let Ok(bytes) = tokio::fs::read(&res.path).await {
+        // 不落盘模式下磁盘上已经没有文件了，回落到内存缓存。
+        let bytes = match tokio::fs::read(&res.path).await {
+            Ok(b) => Some(b),
+            Err(_) => state.cached_media(&res.filename).map(|(b, _)| b.to_vec()),
+        };
+        if let Some(bytes) = bytes {
             item["b64_json"] = json!(base64::engine::general_purpose::STANDARD.encode(bytes));
             if let Some(obj) = item.as_object_mut() {
                 obj.remove("url");
@@ -751,6 +874,8 @@ async fn handle_images(
             ),
         };
         data.push(item);
+        // 不落盘模式：转码结果已在 fin.bytes 里，直接入缓存并删掉磁盘文件。
+        state.stash_media(&fin.filename, fin.bytes, &res.mime).await;
     }
 
     if spec.stream {
@@ -1091,6 +1216,9 @@ async fn queue_image_task(
                 let total = t0.elapsed().as_secs_f64();
                 let q = *queue.lock().unwrap();
                 let url = state2.media_url_at(&base, &res.filename);
+                state2
+                    .stash_media_from_disk(&res.filename, &res.path, &res.mime)
+                    .await;
                 store.update_task(
                     &tid,
                     &[
@@ -1193,18 +1321,160 @@ async fn get_image_task(
 
 // ---------------------------------------------------------------- 生视频
 
+/// `/v1/videos` 的入参解析：JSON 与 multipart 都支持。
+///
+/// OpenAI 官方 SDK 只要发现任一参数是文件（ArcReel 传 `input_reference` 参考图时
+/// 就是这样），就会把整个请求编码成 `multipart/form-data`。此前 handler 直接用
+/// `Json<VideoRequest>` 提取器，非 JSON 的 Content-Type 会被 axum 当场 415 掉，
+/// 报 `Expected request with \`Content-Type: application/json\``。
+async fn parse_video_body(
+    state: &AppState,
+    request: axum::extract::Request,
+) -> Result<(VideoRequest, Vec<String>), ApiError> {
+    let content_type = request
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_lowercase();
+
+    if !content_type.contains("multipart/form-data") {
+        let bytes = axum::body::to_bytes(request.into_body(), MAX_REQUEST_BODY)
+            .await
+            .map_err(|_| api_err(400, "请求体读取失败"))?;
+        let req: VideoRequest = serde_json::from_slice(&bytes).map_err(|e| {
+            api_err_param(
+                400,
+                &format!("请求体不合法：{e}"),
+                None,
+                Some("invalid_json"),
+            )
+        })?;
+        return Ok((req, Vec::new()));
+    }
+
+    let mut mp = Multipart::from_request(request, state)
+        .await
+        .map_err(|_| api_err_param(400, "multipart 解析失败", None, None))?;
+    let mut req = VideoRequest::default();
+    let mut refs: Vec<String> = Vec::new();
+    let mut upload_total = 0usize;
+
+    while let Some(field) = mp
+        .next_field()
+        .await
+        .map_err(|e| api_err_param(400, &format!("multipart 解析失败：{e}"), None, None))?
+    {
+        let name = field.name().unwrap_or("").to_string();
+        match name.as_str() {
+            "prompt" => req.prompt = field.text().await.unwrap_or_default(),
+            "model" => {
+                let v = field.text().await.unwrap_or_default();
+                if !v.trim().is_empty() {
+                    req.model = v;
+                }
+            }
+            // OpenAI 视频接口用 seconds，muse2api 内部字段叫 duration。
+            "seconds" | "duration" => {
+                req.duration = field
+                    .text()
+                    .await
+                    .ok()
+                    .and_then(|v| v.trim().parse::<i64>().ok())
+            }
+            "size" => {
+                req.size = field.text().await.ok().filter(|v| !v.trim().is_empty())
+            }
+            "aspect_ratio" => {
+                req.aspect_ratio = field.text().await.ok().filter(|v| !v.trim().is_empty())
+            }
+            "resolution" => {
+                req.resolution = field.text().await.ok().filter(|v| !v.trim().is_empty())
+            }
+            "timeout" => {
+                req.timeout = field
+                    .text()
+                    .await
+                    .ok()
+                    .and_then(|v| v.trim().parse::<u64>().ok())
+            }
+            "extra" => req.extra = field.text().await.ok(),
+            "input_reference" | "input_reference[]" | "image" | "image[]" | "video" | "audio"
+            | "file" => {
+                let ctype = field
+                    .content_type()
+                    .map(|c| c.split(';').next().unwrap_or("").to_lowercase())
+                    .unwrap_or_default();
+                let bytes = field
+                    .bytes()
+                    .await
+                    .map_err(|e| api_err(400, &format!("读取上传文件失败：{e}")))?;
+                if bytes.len() > MAX_REFERENCE_IMAGE_BYTES {
+                    return Err(api_err_param(
+                        400,
+                        &format!(
+                            "{name} 超过 {} MiB 限制",
+                            MAX_REFERENCE_IMAGE_BYTES / MIB
+                        ),
+                        Some("input_reference"),
+                        None,
+                    ));
+                }
+                upload_total += bytes.len();
+                if upload_total > MAX_REFERENCE_TOTAL_BYTES {
+                    return Err(api_err_param(
+                        400,
+                        &format!(
+                            "参考素材总大小超过 {} MiB 限制",
+                            MAX_REFERENCE_TOTAL_BYTES / MIB
+                        ),
+                        Some("input_reference"),
+                        None,
+                    ));
+                }
+                let mime = if ctype.is_empty() {
+                    "application/octet-stream".to_string()
+                } else {
+                    ctype
+                };
+                refs.push(format!(
+                    "data:{mime};base64,{}",
+                    base64::engine::general_purpose::STANDARD.encode(&bytes)
+                ));
+            }
+            _ => {
+                let _ = field.bytes().await;
+            }
+        }
+    }
+
+    if req.prompt.trim().is_empty() {
+        return Err(api_err_param(400, "prompt 不能为空", Some("prompt"), None));
+    }
+    if refs.len() > 10 {
+        return Err(api_err_param(
+            400,
+            "参考素材最多 10 个",
+            Some("input_reference"),
+            None,
+        ));
+    }
+    Ok((req, refs))
+}
+
 async fn create_video(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    Json(req): Json<VideoRequest>,
+    auth: Auth,
+    request: axum::extract::Request,
 ) -> Result<Json<Value>, ApiError> {
-    state.check_auth(&headers)?;
-    let refs = video_references(&req).map_err(|e| api_err(400, &e))?;
+    let (req, uploaded) = parse_video_body(&state, request).await?;
+    let mut refs = video_references(&req).map_err(|e| api_err(400, &e))?;
+    refs.extend(uploaded);
     let prepared = prepare_refs(&state, &refs, "参考素材").await?;
     let kinds = reference_kinds(&prepared);
     let prompt = build_video_prompt(&req, Some(&kinds));
     let timeout = req.timeout.unwrap_or(state.cfg.video_timeout);
-    let base = state.request_base(&headers);
+    let base = auth.base;
 
     let task = state.store.create_task("video", &req.prompt);
     let tid = task.id.clone();
@@ -1265,6 +1535,9 @@ async fn create_video(
         {
             Ok((res, acc)) => {
                 let url = state2.media_url_at(&base, &res.filename);
+                state2
+                    .stash_media_from_disk(&res.filename, &res.path, &res.mime)
+                    .await;
                 let total = t0.elapsed().as_secs_f64();
                 let q = *queue.lock().unwrap();
                 store.update_task(
@@ -1349,6 +1622,52 @@ async fn get_video(
         }
     }
     Ok(Json(out))
+}
+
+/// OpenAI 视频下载接口：`GET /v1/videos/{id}/content`。
+/// 官方 SDK 的 `videos.download_content()` 走这条路由，之前缺失会 404。
+/// 先查内存缓存（不落盘模式），再回落 `data/media/`。
+async fn get_video_content(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(task_id): Path<String>,
+) -> Response {
+    if let Err(e) = state.check_auth(&headers) {
+        return e.into_response();
+    }
+    let Some(task) = state.store.get_task(&task_id) else {
+        return api_err(404, "task 不存在").into_response();
+    };
+    let filename = task
+        .result
+        .as_ref()
+        .and_then(|r| r.get("filename"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| {
+            task.extra
+                .get("url")
+                .and_then(Value::as_str)
+                .and_then(|u| u.rsplit('/').next().map(str::to_string))
+        })
+        .filter(|f| safe_name(f));
+    let Some(filename) = filename else {
+        return api_err(404, "成片尚未生成，或文件名不可用").into_response();
+    };
+    let range = headers
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    if let Some(resp) = state.cached_media_response(&filename, range.as_deref()) {
+        return resp;
+    }
+    file_response(
+        state.cfg.media_dir().join(&filename),
+        None,
+        None,
+        range.as_deref(),
+    )
+    .await
 }
 
 // ---------------------------------------------------------------- 对话

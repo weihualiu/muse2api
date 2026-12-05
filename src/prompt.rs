@@ -94,6 +94,7 @@ pub fn video_references(req: &VideoRequest) -> Result<Vec<String>, String> {
             req.reference_image.clone().map(Value::String),
             req.image_url.clone(),
             req.image.clone(),
+            req.input_reference.clone(),
         ],
         "images",
         vec![

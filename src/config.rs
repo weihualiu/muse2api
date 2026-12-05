@@ -125,6 +125,9 @@ pub struct Config {
     pub tool_protocol: bool,
     pub estimate_usage: bool,
     pub keepalive_disabled_accounts: bool,
+    /// 生成成品（图片/视频）是否永久落盘到 data/media/。
+    /// false（默认）：生成后收进内存缓存并删除磁盘文件，接口仍可下载，过 TTL 即释放。
+    pub persist_media: bool,
 
     // 与 Python 版一致的重试/对冲参数
     pub busy_retries: u32,
@@ -182,6 +185,7 @@ impl Config {
             tool_protocol: env_flag("MUSE2API_TOOL_PROTOCOL", false),
             estimate_usage: env_flag("MUSE2API_ESTIMATE_USAGE", false),
             keepalive_disabled_accounts: env_flag("MUSE2API_KEEPALIVE_DISABLED_ACCOUNTS", false),
+            persist_media: env_flag("MUSE2API_PERSIST_MEDIA", false),
             busy_retries: env_i64("MUSE2API_BUSY_RETRIES", 3).max(0) as u32,
             busy_retry_delay: env_f64("MUSE2API_BUSY_RETRY_DELAY", 20.0).max(0.0),
             busy_retry_min_remaining: env_f64("MUSE2API_BUSY_RETRY_MIN_REMAINING", 180.0).max(0.0),

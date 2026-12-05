@@ -63,6 +63,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         engine: engine.clone(),
         service: service.clone(),
         api_key: std::sync::RwLock::new(api_key),
+        media_cache: std::sync::RwLock::new(std::collections::HashMap::new()),
     });
 
     // 后台保活：每 15 分钟把全池会话续一次，避免 48h 到期后集体掉线。

@@ -110,6 +110,10 @@ pub struct VideoRequest {
     pub image_url: Option<Value>,
     #[serde(default)]
     pub reference_image: Option<String>,
+    /// OpenAI 视频接口的参考图字段。JSON 里可能是 URL / data URL / 文件 id，
+    /// multipart 里则是文件上传（见 api.rs 的 `parse_video_body`）。
+    #[serde(default)]
+    pub input_reference: Option<Value>,
 }
 
 impl Default for VideoRequest {
@@ -130,6 +134,7 @@ impl Default for VideoRequest {
             files: None,
             image_url: None,
             reference_image: None,
+            input_reference: None,
         }
     }
 }
